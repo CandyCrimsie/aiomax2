@@ -60,5 +60,6 @@ HTTP layer повторяет `429` согласно `Retry-After`. Network и 5
 ## Локальное состояние
 
 Rate limiters и `MemoryStorage` находятся в памяти одного процесса. Несколько
-workers не разделяют эти данные. Distributed limiter, Redis FSM storage и
-queue-based Webhook processing запланированы отдельно.
+workers не разделяют эти данные. Optional adapters для distributed limiter,
+external FSM storage и queue-based Webhook processing запланированы отдельно;
+по умолчанию внешняя инфраструктура не требуется.

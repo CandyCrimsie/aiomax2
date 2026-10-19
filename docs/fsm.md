@@ -54,7 +54,11 @@ async def save_age(message: Message, state: FSMContext) -> None:
 разработки и простого single-process bot, но данные теряются при перезапуске и
 не разделяются между workers.
 
-Для multi-process production потребуется внешнее storage. Redis storage и
-event isolation находятся в roadmap. До их появления можно реализовать
-собственный `BaseStorage` и передать его в `Dispatcher(storage=...)`.
+Для multi-process production потребуется внешнее storage. Optional external
+storage adapters и event isolation находятся в roadmap. Сейчас можно
+реализовать собственный `BaseStorage` и передать его в
+`Dispatcher(storage=...)`; Redis не является обязательной инфраструктурой.
+
+Полные signatures `FSMContext`, states и storage:
+[FSM API Reference](reference/fsm.md).
 

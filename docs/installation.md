@@ -91,15 +91,18 @@ import aiohttp
 
 from aiomax2 import Bot
 
-token = os.environ["MAX_BOT_TOKEN"]
 
-async with aiohttp.ClientSession(headers={"User-Agent": "my-max-bot/1.0"}) as session:
-    bot = Bot(token, session=session)
+async def main() -> None:
+    token = os.environ["MAX_BOT_TOKEN"]
+    headers = {"User-Agent": "my-max-bot/1.0"}
 
-    try:
-        await bot.get_my_info()
-    finally:
-        await bot.close()
+    async with aiohttp.ClientSession(headers=headers) as session:
+        bot = Bot(token, session=session)
+
+        try:
+            await bot.get_my_info()
+        finally:
+            await bot.close()
 ```
 
 `Authorization` добавляется библиотекой к каждому запросу MAX API: вручную

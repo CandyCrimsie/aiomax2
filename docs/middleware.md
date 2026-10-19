@@ -53,3 +53,6 @@ Outer middleware удобно использовать для логирован
 async def handler(message: Message, request_id: str) -> None: ...
 ```
 
+Подробнее о доступных context values:
+[Dependency Injection](dependency-injection.md).
+

@@ -88,9 +88,10 @@ async def started(event: BotStartedUpdate) -> None:
 `InlineKeyboardBuilder` и convenience-параметр `reply_markup`:
 
 ```python
-builder = InlineKeyboardBuilder()
-builder.button(text="OK", callback_data="confirm")
-await message.answer("Выберите", reply_markup=builder.as_markup())
+async def send_keyboard(message: Message) -> None:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="OK", callback_data="confirm")
+    await message.answer("Выберите", reply_markup=builder.as_markup())
 ```
 
 Это не Telegram Reply Keyboard: внутри всё равно создаётся MAX
@@ -100,7 +101,10 @@ await message.answer("Выберите", reply_markup=builder.as_markup())
 keyboard = InlineKeyboardAttachmentRequest(
     payload=Keyboard(buttons=[[CallbackButton(text="OK", payload="confirm")]])
 )
-await message.answer("Выберите", attachments=[keyboard])
+
+
+async def send_low_level_keyboard(message: Message) -> None:
+    await message.answer("Выберите", attachments=[keyboard])
 ```
 
 Используйте реальные типы кнопок и payload MAX. Telegram Reply Keyboard,

@@ -161,10 +161,14 @@ Background/queue-backed webhook processing входит в roadmap.
 FastAPI `lifespan` должен закрыть оба ресурса:
 
 ```python
-await bot.close()
-await dp.close()
+async def shutdown(bot: Bot, dp: Dispatcher) -> None:
+    await bot.close()
+    await dp.close()
 ```
 
 Первый вызов закрывает принадлежащие библиотеке HTTP-сессии, второй — FSM
 storage. Переданная пользователем `aiohttp.ClientSession` остаётся его
 ответственностью.
+
+API `webhook_router()` и lifecycle Dispatcher:
+[Dispatcher Reference](reference/dispatcher.md).

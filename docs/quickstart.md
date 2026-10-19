@@ -24,7 +24,10 @@ async def main() -> None:
     dp = Dispatcher()
     dp.include_router(router)
 
-    await dp.start_polling(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await dp.close()
 
 
 if __name__ == "__main__":
@@ -46,7 +49,7 @@ python bot.py
 создаёт context/FSM и запускает цепочку роутеров.
 
 `Router` хранит handlers для выбранной функциональной области. Большой бот
-может иметь отдельные роутеры для пользователей, администраторов и платежей.
+может иметь отдельные роутеры для пользователей, администраторов и заказов.
 
 `Command("start")` — фильтр. Он принимает `/start` и `/start 123`; во втором
 случае аргумент `123` доступен через `CommandObject.args`.
@@ -60,14 +63,17 @@ HTTPS endpoint. В production перейдите на [Webhook](webhook.md).
 ## Inline-клавиатура
 
 ```python
+from aiomax2.types import Message
 from aiomax2.utils.keyboard import InlineKeyboardBuilder
 
-builder = InlineKeyboardBuilder()
-builder.button(text="Подтвердить", callback_data="confirm")
-builder.button(text="Отменить", callback_data="cancel")
-builder.adjust(2)
 
-await message.answer("Выберите действие", reply_markup=builder.as_markup())
+async def send_keyboard(message: Message) -> None:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="Подтвердить", callback_data="confirm")
+    builder.button(text="Отменить", callback_data="cancel")
+    builder.adjust(2)
+
+    await message.answer("Выберите действие", reply_markup=builder.as_markup())
 ```
 
 `reply_markup` — удобный слой над настоящим inline-keyboard attachment MAX.
@@ -91,3 +97,6 @@ MAX_MODE=webhook uvicorn examples.modes:app --host 127.0.0.1 --port 8000
 Polling и Webhook одновременно. Переключение переменной не удаляет уже
 зарегистрированную на стороне MAX Webhook-подписку: перед переходом на Polling
 удалите её отдельным setup-командой через `bot.unsubscribe(webhook_url)`.
+
+Дальше: [Handlers](handlers.md), [Filters](filters.md),
+[структура приложения](application-structure.md) и [шпаргалка](recipes.md).

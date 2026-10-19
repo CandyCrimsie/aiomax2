@@ -1,5 +1,8 @@
 # Обработка ошибок
 
+Typed hierarchy, поля и signatures перечислены в
+[Exceptions API Reference](reference/exceptions.md).
+
 Все исключения библиотеки наследуются от `Aiomax2Error`.
 
 | Исключение | Значение |
@@ -16,14 +19,18 @@
 | `WebhookPayloadError` | тело Webhook не является валидным MAX Update |
 
 ```python
+from aiomax2 import Bot
 from aiomax2.exceptions import NotFoundError, RateLimitError
 
-try:
-    message = await bot.get_message("mid.unknown")
-except NotFoundError:
-    print("Сообщение не найдено")
-except RateLimitError as exc:
-    print(f"MAX всё ещё ограничивает запросы: retry_after={exc.retry_after}")
+
+async def read_message(bot: Bot) -> None:
+    try:
+        message = await bot.get_message("mid.unknown")
+        print(message)
+    except NotFoundError:
+        print("Сообщение не найдено")
+    except RateLimitError as exc:
+        print(f"MAX всё ещё ограничивает запросы: retry_after={exc.retry_after}")
 ```
 
 Обычно ловить `RateLimitError` вокруг каждого вызова не нужно: transport

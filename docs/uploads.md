@@ -16,26 +16,32 @@ MAX поддерживает два способа передачи файла �
 Helpers выполняют оба этапа и возвращают типизированный attachment:
 
 ```python
-image = await bot.upload_image("photo.png")
-video = await bot.upload_video("clip.mp4")
-audio = await bot.upload_audio("voice.mp3")
-document = await bot.upload_file("report.pdf")
+from aiomax2 import Bot
 
-await bot.send_message(
-    "Материалы",
-    chat_id=123,
-    attachments=[image, video],
-)
+
+async def upload_media(bot: Bot) -> None:
+    image = await bot.upload_image("photo.png")
+    video = await bot.upload_video("clip.mp4")
+    audio = await bot.upload_audio("voice.mp3")
+    document = await bot.upload_file("report.pdf")
+
+    await bot.send_message(
+        "Материалы",
+        chat_id=123,
+        attachments=[image, video, audio, document],
+    )
 ```
 
 Для bytes и file-like object требуется `filename`:
 
 ```python
-image = await bot.upload_image(
-    image_bytes,
-    filename="photo.png",
-    content_type="image/png",
-)
+async def upload_bytes(bot: Bot, image_bytes: bytes) -> None:
+    image = await bot.upload_image(
+        image_bytes,
+        filename="photo.png",
+        content_type="image/png",
+    )
+    print(image)
 ```
 
 Token берётся из разных ответов в зависимости от upload protocol:
@@ -97,3 +103,5 @@ upload. Поддержка resumable upload отслеживается отде�
 
 Поведение `attachment.not.ready` соответствует
 [официальному описанию `POST /uploads`](https://dev.max.ru/docs-api/methods/POST/uploads).
+
+Точные signatures upload helpers: [Bot API Reference](reference/bot.md).

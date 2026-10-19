@@ -41,11 +41,18 @@ MAX, хотя официальная документация не утверж�
 Shortcuts передают target автоматически:
 
 ```python
-await message.answer("Ответ")
-await message.reply("Ответ со ссылкой")
-await message.edit_text("Новый текст")
-await message.delete()
-await callback_query.answer(notification="Готово")
+from aiomax2.types import CallbackQuery, Message
+
+
+async def use_shortcuts(
+    message: Message,
+    callback_query: CallbackQuery,
+) -> None:
+    await message.answer("Ответ")
+    await message.reply("Ответ со ссылкой")
+    await message.edit_text("Новый текст")
+    await message.delete()
+    await callback_query.answer(notification="Готово")
 ```
 
 В low-level `edit_message`, `delete_message` и `answer_callback` можно передать
@@ -74,8 +81,8 @@ uvicorn main:app --workers 4
 ограничение MAX. Для нескольких workers пользователь должен обеспечить общий
 лимит внешним shared limiter, распределением нагрузки или одним API worker.
 Встроенный limiter не является distributed limiter и не гарантирует общий
-лимит между процессами или контейнерами. Redis-backed distributed rate limiter
-находится в roadmap.
+лимит между процессами или контейнерами. В roadmap предусмотрены optional
+backend-agnostic adapters для распределённого лимитирования.
 
 ## HTTP 429
 

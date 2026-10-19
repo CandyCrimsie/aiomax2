@@ -1,17 +1,18 @@
 # Roadmap
 
-## `0.1.0` — conformance и stable readiness
+## `0.1.0` — stable release
 
 - [x] Полная сверка актуальной OpenAPI и официального Go SDK v2
 - [x] Conformance tests официальных update/Webhook fixtures
 - [x] Audit Bot API, uploads, attachments, keyboards, errors и delivery modes
 - [x] Документирование upstream revisions и осознанных различий
 - [x] Сборка wheel/sdist и clean-install проверки Python 3.12/3.13
-- [ ] Минимальный ручной live smoke-test перед публикацией
+- [x] Минимальный ручной live smoke-test перед публикацией
+- [x] Публикация stable `0.1.0`
 
-Исходники готовятся как `0.1.0` после успешных автоматических проверок.
-Публикация, tag и GitHub Release выполняются отдельно только после live
-smoke-test; автоматические tests не помечают ручные проверки выполненными.
+Версия `0.1.0` опубликована. Расширенный live harness остаётся инструментом
+регрессии для редких update types и операций, требующих отдельного тестового
+чата; автоматические tests не подменяют такие ручные проверки.
 
 ## `0.1.0a3` — stabilization и live coverage
 

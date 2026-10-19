@@ -1,39 +1,75 @@
-# Документация aiomax2
+# aiomax2
 
-`aiomax2` — асинхронный framework для актуального MAX Bot API с архитектурой,
-знакомой разработчикам aiogram 3.x. Telegram-сущности не эмулируются: модели,
-events, attachments и ограничения соответствуют MAX.
+`aiomax2` — асинхронный Python-фреймворк для актуального MAX Bot API. Он
+предоставляет `Bot`, `Dispatcher`, `Router`, filters, middleware, FSM, Long
+Polling и Webhook, сохраняя реальные модели и ограничения MAX.
 
-Документация соответствует подготовленной версии `0.1.0`. До публикации
-stable-релиза требуется ручной live smoke-test; в production фиксируйте
-версию, используйте Webhook и проверяйте changelog MAX перед обновлением.
+Текущая стабильная версия — `0.1.0`.
 
-## С чего начать
+## Установка
 
-1. [Установите библиотеку](installation.md).
-2. Запустите пример из [быстрого старта](quickstart.md).
-3. Изучите [Router и Dispatcher](router.md), [фильтры](filters.md) и
-   [обработчики](handlers.md).
-4. Для production настройте [Webhook](webhook.md).
-5. Проверьте [rate limits](rate-limits.md) и [TLS](certificates.md).
+Требуется Python 3.12 или новее:
 
-## Основные руководства
+```bash
+pip install aiomax2
+```
 
-- [Long Polling](polling.md)
-- [Webhook](webhook.md)
-- [Команды](commands.md)
-- [Magic filter `F`](magic-filter.md)
-- [Callback и клавиатуры](callbacks.md)
-- [Inline-клавиатуры](keyboards.md)
-- [Форматирование текста](formatting.md)
-- [FSM](fsm.md)
-- [Middleware](middleware.md)
-- [Загрузка файлов](uploads.md)
-- [Подписки](subscriptions.md)
-- [Обработка ошибок](errors.md)
-- [Покрытие MAX API](api-coverage.md)
-- [Миграция с aiogram](migration-from-aiogram.md)
+## Минимальный бот
 
-Главные источники истины проекта —
-[официальная документация MAX](https://dev.max.ru/docs-api) и
-[официальная OpenAPI-схема](https://github.com/max-messenger/api-schema).
+```python
+import asyncio
+import os
+
+from aiomax2 import Bot, Dispatcher, Router
+from aiomax2.filters import Command
+from aiomax2.types import Message
+
+router = Router()
+
+
+@router.message(Command("start"))
+async def start(message: Message) -> None:
+    await message.answer("Привет из MAX!")
+
+
+async def main() -> None:
+    bot = Bot(os.environ["MAX_BOT_TOKEN"])
+    dispatcher = Dispatcher()
+    dispatcher.include_router(router)
+    try:
+        await dispatcher.start_polling(bot)
+    finally:
+        await dispatcher.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+## Что дальше
+
+- [Написать handler](handlers.md) — первое сообщение, команда и callback.
+- [Посмотреть все события](events.md) — все observers и объекты handlers.
+- [Настроить filters](filters.md) — `Command`, `F` и собственные фильтры.
+- [Отправлять сообщения](messages.md) — `Bot.send_message()` и shortcuts
+  `Message.answer()` / `reply()`.
+- [Собрать клавиатуру](keyboards.md) — семь актуальных типов кнопок MAX.
+- [Выбрать режим запуска](polling.md) — Long Polling для разработки или
+  [Webhook](webhook.md) для production.
+
+## Быстрые ссылки
+
+| Задача | Страница |
+|---|---|
+| Найти готовый snippet | [Шпаргалка](recipes.md) |
+| Обработать `/start` | [Command](commands.md) |
+| Отфильтровать событие | [Magic Filter `F`](magic-filter.md) |
+| Сохранить состояние диалога | [FSM](fsm.md) |
+| Посмотреть все методы клиента | [Bot API Reference](reference/bot.md) |
+| Посмотреть поля сообщения | [Message Reference](reference/message.md) |
+| Разобраться с типами MAX | [Types Reference](reference/types.md) |
+
+Рабочие примеры находятся в каталоге
+[`examples/`](https://github.com/CandyCrimsie/aiomax2/tree/main/examples).
+Wire semantics и ограничения сверяются с
+[официальной документацией MAX](https://dev.max.ru/docs-api).

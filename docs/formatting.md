@@ -5,16 +5,19 @@ MAX API принимает два значения `format`: `markdown` и `html
 
 ```python
 from aiomax2 import TextFormat
+from aiomax2.types import Message
 
-await message.answer(
-    "<b>Жирный</b> <i>курсив</i>",
-    format=TextFormat.HTML,
-)
 
-await message.answer(
-    "**Жирный** _курсив_",
-    format=TextFormat.MARKDOWN,
-)
+async def send_formatted(message: Message) -> None:
+    await message.answer(
+        "<b>Жирный</b> <i>курсив</i>",
+        format=TextFormat.HTML,
+    )
+
+    await message.answer(
+        "**Жирный** _курсив_",
+        format=TextFormat.MARKDOWN,
+    )
 ```
 
 Без `format` текст отправляется как plain text. `aiomax2` не парсит и не

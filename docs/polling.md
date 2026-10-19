@@ -30,11 +30,14 @@ async def main() -> None:
     bot = Bot(os.environ["MAX_BOT_TOKEN"])
     dp = Dispatcher()
     dp.include_router(router)
-    await dp.start_polling(
-        bot,
-        polling_timeout=30,
-        allowed_updates=["message_created"],
-    )
+    try:
+        await dp.start_polling(
+            bot,
+            polling_timeout=30,
+            allowed_updates=["message_created"],
+        )
+    finally:
+        await dp.close()
 
 
 if __name__ == "__main__":
@@ -68,9 +71,12 @@ updates. Отмена polling не перехватывается retry loop. П
 `Ctrl+C` отменяет основной task. Из handler или другого task можно вызвать:
 
 ```python
-await dp.stop_polling()
+async def stop(dp: Dispatcher) -> None:
+    await dp.stop_polling()
 ```
 
 По умолчанию `start_polling()` ждёт активные handler tasks и закрывает `Bot`.
 Если жизненным циклом transport управляет приложение, передайте
 `close_bot_session=False` и вызовите `await bot.close()` самостоятельно.
+
+Полные параметры `start_polling()`: [Dispatcher Reference](reference/dispatcher.md).

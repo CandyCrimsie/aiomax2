@@ -9,7 +9,10 @@ theme:
   language: ru
   features:
     - navigation.sections
+    - navigation.indexes
     - navigation.top
+    - search.suggest
+    - search.highlight
     - content.code.copy
 
 plugins:
@@ -18,42 +21,73 @@ plugins:
       handlers:
         python:
           paths: [src]
+          options:
+            docstring_style: google
+            show_source: false
+            show_root_heading: true
+            show_signature_annotations: true
+            show_if_no_docstring: true
+            separate_signature: true
 
 nav:
   - Главная: index.md
+  - Шпаргалка: recipes.md
   - Начало работы:
       - Установка: installation.md
-      - Быстрый старт: quickstart.md
+      - Первый бот: quickstart.md
+      - Структура приложения: application-structure.md
       - Long Polling: polling.md
       - Webhook: webhook.md
-      - Live smoke-test: live-testing.md
   - Обработка событий:
-      - Dispatcher и Router: router.md
-      - Handlers: handlers.md
-      - Фильтры: filters.md
-      - Команды: commands.md
-      - Magic filter F: magic-filter.md
-      - Callback: callbacks.md
-      - Inline-клавиатуры: keyboards.md
-      - Форматирование текста: formatting.md
+      - Handlers:
+          - Основы: handlers.md
+          - Все события: events.md
+      - Router и Dispatcher: router.md
+      - Filters:
+          - Основы: filters.md
+          - Command: commands.md
+          - Magic Filter F: magic-filter.md
+          - Собственные фильтры: custom-filters.md
+      - Dependency Injection: dependency-injection.md
       - Middleware: middleware.md
       - FSM: fsm.md
-  - MAX API:
-      - Загрузки: uploads.md
+  - Работа с MAX:
+      - Сообщения: messages.md
+      - Inline-клавиатуры: keyboards.md
+      - Callback: callbacks.md
+      - Форматирование: formatting.md
+      - Загрузка файлов: uploads.md
+      - Чаты и участники: chats.md
+      - Комментарии: comments.md
       - Подписки: subscriptions.md
+  - API Reference:
+      - Bot: reference/bot.md
+      - Dispatcher: reference/dispatcher.md
+      - Router: reference/router.md
+      - Message: reference/message.md
+      - CallbackQuery: reference/callback-query.md
+      - Updates: reference/updates.md
+      - Filters: reference/filters.md
+      - FSM: reference/fsm.md
+      - Keyboards: reference/keyboards.md
+      - Types: reference/types.md
+      - Exceptions: reference/exceptions.md
+  - Эксплуатация:
       - Ошибки: errors.md
       - Rate limits: rate-limits.md
       - TLS и сертификаты: certificates.md
-      - Покрытие API: api-coverage.md
+  - Для разработчиков aiomax2:
+      - Покрытие MAX API: api-coverage.md
       - Сверка с upstream: upstream-conformance.md
-  - Проект:
-      - Миграция с aiogram: migration-from-aiogram.md
       - Архитектура: architecture.md
-      - Исследование: research.md
       - Roadmap: roadmap.md
+      - Исследование: research.md
+      - Live smoke-test: live-testing.md
+      - Миграция с aiogram: migration-from-aiogram.md
 
 markdown_extensions:
   - admonition
+  - attr_list
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.superfences

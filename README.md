@@ -259,16 +259,15 @@ bot = Bot(
 
 Основные разделы:
 
-- [Установка](https://candycrimsie.github.io/aiomax2/installation/)
 - [Быстрый старт](https://candycrimsie.github.io/aiomax2/quickstart/)
-- [Dispatcher и Router](https://candycrimsie.github.io/aiomax2/router/)
-- [Команды и фильтры](https://candycrimsie.github.io/aiomax2/commands/)
+- [Handlers и все события](https://candycrimsie.github.io/aiomax2/handlers/)
+- [Filters](https://candycrimsie.github.io/aiomax2/filters/)
+- [Bot API Reference](https://candycrimsie.github.io/aiomax2/reference/bot/)
 - [FSM](https://candycrimsie.github.io/aiomax2/fsm/)
 - [Inline-клавиатуры](https://candycrimsie.github.io/aiomax2/keyboards/)
 - [Загрузка файлов](https://candycrimsie.github.io/aiomax2/uploads/)
-- [Обработка ошибок](https://candycrimsie.github.io/aiomax2/errors/)
-- [Покрытие MAX API](https://candycrimsie.github.io/aiomax2/api-coverage/)
-- [Live smoke-test](https://candycrimsie.github.io/aiomax2/live-testing/)
+- [Webhook](https://candycrimsie.github.io/aiomax2/webhook/)
+- [Шпаргалка](https://candycrimsie.github.io/aiomax2/recipes/)
 
 Готовые примеры находятся в каталоге
 [`examples`](https://github.com/CandyCrimsie/aiomax2/tree/main/examples).

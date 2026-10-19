@@ -6,15 +6,30 @@
 
 ```python
 from aiomax2 import Dispatcher, Router
+from aiomax2.filters import Command
+from aiomax2.types import Message
 
-dp = Dispatcher(database="database dependency")
+dispatcher = Dispatcher(database="database dependency")
+router = Router(name="main")
+
+
+@router.message(Command("start"))
+async def start(message: Message) -> None:
+    await message.answer("Привет")
+
+
+dispatcher.include_router(router)
+```
+
+Для нескольких модулей подключите вложенные routers:
+
+```python
 main_router = Router(name="main")
 admin_router = Router(name="admin")
 user_router = Router(name="user")
 
-main_router.include_router(admin_router)
-main_router.include_router(user_router)
-dp.include_router(main_router)
+main_router.include_routers(admin_router, user_router)
+dispatcher.include_router(main_router)
 ```
 
 Один router может иметь только одного родителя. Повторное подключение и циклы
@@ -34,9 +49,9 @@ dp.include_router(main_router)
 - общий `update`.
 
 ```python
-@user_router.message(...)
-async def handler(...):
-    ...
+@user_router.message(F.text)
+async def handler(message: Message) -> None:
+    print(message.text)
 ```
 
 ## Порядок маршрутизации
@@ -73,4 +88,9 @@ async def handler(message: Message, service: Service, bot: Bot) -> None:
 ```
 
 Фильтры и middleware также могут добавлять значения в context.
+
+Подробнее: [Handlers](handlers.md), [Все события](events.md),
+[Dependency Injection](dependency-injection.md),
+[`Router` Reference](reference/router.md) и
+[`Dispatcher` Reference](reference/dispatcher.md).
 
