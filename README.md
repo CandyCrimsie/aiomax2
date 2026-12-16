@@ -20,9 +20,6 @@ aiogram 3: роутеры, фильтры, middleware и FSM.
 pip install aiomax2
 ```
 
-Документация описывает ветку `main`.
-[Чем она отличается от версии на PyPI](https://candycrimsie.github.io/aiomax2/installation/#main)
-
 ## Пример
 
 ```python

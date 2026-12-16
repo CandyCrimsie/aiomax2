@@ -6,6 +6,8 @@ Semantic Versioning с pre-release суффиксами.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
 ### Исправлено
 
 - `bot_added` и `bot_removed` для каналов снова обрабатываются: MAX перестал

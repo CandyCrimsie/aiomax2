@@ -62,19 +62,8 @@ if __name__ == "__main__":
 
 ## Версия из репозитория { #main }
 
-Документация описывает ветку `main`. По сравнению с версией `0.1.0` на PyPI в
-ней появились:
-
-- `callback.action` и `callback.param`;
-- `command.params` и `command.mention`;
-- `bot.add_members()` и `bot.username`;
-- `validate_init_data()` для мини-приложений;
-- `error.code` в ошибках MAX;
-- исправление для каналов: в `0.1.0` события `bot_added` и `bot_removed` без
-  `user` не разбираются.
-
-Если они нужны до выхода следующей версии, установите библиотеку из
-репозитория:
+В ветке `main` могут быть изменения, которых ещё нет на PyPI. Они перечислены
+в начале [CHANGELOG](https://github.com/CandyCrimsie/aiomax2/blob/main/CHANGELOG.md).
 
 ```bash
 pip install "aiomax2 @ git+https://github.com/CandyCrimsie/aiomax2.git"
