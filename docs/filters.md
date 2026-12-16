@@ -1,7 +1,7 @@
-# Filters: быстрый старт
+# Фильтры
 
-Filter решает, должен ли конкретный handler получить событие. Вот основные
-рецепты:
+Фильтр решает, получит ли обработчик событие. Фильтры перечисляют в скобках
+декоратора, и пропустить событие должны все:
 
 ```python
 from aiomax2 import F, Router
@@ -9,112 +9,174 @@ from aiomax2.filters import Command
 from aiomax2.types import CallbackQuery, Message
 
 router = Router()
-ADMIN_ID = 123456
 
 
-# Любое сообщение
-@router.message()
-async def any_message(message: Message) -> None: ...
+@router.message(Command("ban"), F.user_id == 100)
+async def ban(message: Message) -> None:
+    await message.answer("Готово")
+```
+
+| Нужно проверить | Используйте |
+|---|---|
+| Команду `/start` | [`Command`](#command) |
+| Текст, автора, чат, данные кнопки | [`F`](#f) |
+| Шаг диалога | [состояние FSM](fsm.md) |
+| Что-то сложнее | [свой фильтр](#custom) |
+
+## Команды { #command }
+
+```python
+from aiomax2.filters import CommandObject
 
 
-# Команда
-@router.message(Command("start"))
-async def start(message: Message) -> None: ...
+@router.message(Command("find"))
+async def find(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        await message.answer("Напишите, что искать: /find кофе")
+        return
+    await message.answer(f"Ищу: {command.args}")
+```
+
+Если фильтр сработал, обработчик может запросить аргумент `command`. Он
+обязательно должен называться именно так.
+
+| Сообщение | `command` | `args` | `params` | `mention` |
+|---|---|---|---|---|
+| `/find` | `find` | `None` | `()` | `None` |
+| `/find кофе` | `find` | `кофе` | `()` | `None` |
+| `/find:city,10 кофе` | `find` | `кофе` | `("city", "10")` | `None` |
+| `@my_bot /find кофе` | `find` | `кофе` | `()` | `my_bot` |
+
+Настройки:
+
+```python
+Command("help", "about")  # любая из команд
+Command("start", ignore_case=True)  # подойдёт и /START
+Command("help", prefix="!")  # !help
+```
+
+`CommandStart()` — короткая запись `Command("start")`.
+
+!!! tip "Несколько ботов в одной группе"
+
+    Вызовите при запуске `await bot.get_my_info()`. После этого бот знает своё
+    имя и пропускает команды, адресованные другому: `@other_bot /start`.
+
+Чтобы команды появились в меню бота, передайте их в MAX:
+
+```python
+from aiomax2 import Bot
+from aiomax2.types import BotCommand
 
 
-# Точный текст
-@router.message(F.text == "hello")
+async def setup_commands(bot: Bot) -> None:
+    await bot.edit_my_commands(
+        [
+            BotCommand(name="start", description="Начать"),
+            BotCommand(name="help", description="Помощь"),
+        ]
+    )
+```
+
+## Условия F { #f }
+
+`F` описывает условие на поля события. `F.text` для сообщения — это
+`message.text`, а `F.payload` для кнопки — `callback.payload`:
+
+```python
+@router.message(F.text == "Привет")
 async def hello(message: Message) -> None: ...
 
 
-# Конкретный пользователь
-@router.message(F.user_id == ADMIN_ID)
-async def admin(message: Message) -> None: ...
+@router.callback_query(F.payload.startswith("order:"))
+async def order_button(callback: CallbackQuery) -> None: ...
 
 
-# Callback
-@router.callback_query(F.payload == "confirm")
-async def confirm(callback: CallbackQuery) -> None: ...
-
-
-# Несколько условий: логическое AND
-@router.message(
-    F.text.startswith("order:"),
-    F.user_id == ADMIN_ID,
-)
-async def admin_order(message: Message) -> None: ...
+@router.message(F.recipient.chat_type == "dialog")
+async def private(message: Message) -> None: ...
 ```
 
-## Какие filters встроены
+| Условие | Запись |
+|---|---|
+| Поле заполнено | `F.text` |
+| Поле пустое | `~F.text` |
+| Сравнение | `F.user_id == 100`, `F.timestamp > 0` |
+| Одно из значений | `F.user_id.in_({100, 200})` |
+| Начало и конец строки | `F.text.startswith("a")`, `F.text.endswith("z")` |
+| Содержит | `F.text.contains("MAX")` |
+| Без учёта регистра | `F.text.lower() == "привет"` |
+| Длина | `F.text.len() > 100` |
+| Регулярное выражение | `F.text.regexp(r"^\d+$")` |
+| Оба условия | `(F.text) & (F.user_id == 100)` |
+| Любое из условий | `(F.text == "да") | (F.text == "ок")` |
 
-| Задача | Инструмент | Подробнее |
-|---|---|---|
-| Команды `/start`, `/help` | `Command`, `CommandStart` | [Command](commands.md) |
-| Поля и свойства event object | `F` | [Magic Filter](magic-filter.md) |
-| Активное FSM state | `State` или `StateFilter` | [FSM](fsm.md) |
-| Бизнес-логика | `Filter` или callable | [Собственные filters](custom-filters.md) |
+Если поля нет, условие просто не выполняется, ошибки не будет. Операторы
+`and`, `or` и `not` с `F` не работают: пишите `&`, `|` и `~`, а каждое условие
+берите в скобки.
 
-## Как filters выполняются
+### Передать найденное в обработчик
 
-Все filters одного handler выполняются слева направо как логическое `AND`:
+`as_()` сохраняет значение под указанным именем:
 
 ```python
-@router.message(F.text, F.user_id == ADMIN_ID)
-async def admin_text(message: Message) -> None: ...
+import re
+
+
+@router.message(F.text.regexp(r"^заказ (\d+)$").as_("match"))
+async def show_order(message: Message, match: re.Match[str]) -> None:
+    await message.answer(f"Заказ №{match.group(1)}")
 ```
 
-Если filter вернул `False`, проверка этого handler прекращается. Если filter
-вернул `dict`, его значения добавляются в dependency context и доступны
-следующим filters, middleware и handler.
+Внутри выражений с `&` и `|` имя теряется. Если условий несколько, передайте их
+через запятую.
 
-Handler без filters принимает любое событие своего observer. Например,
-`@router.message()` принимает текстовые сообщения и сообщения только с
-attachments; перед чтением `message.text` учитывайте, что оно может быть
-`None`.
+## Свой фильтр { #custom }
 
-## Filter для всего observer
-
-Общее условие можно применить ко всем message handlers router:
+Для простой проверки хватит функции, обычной или асинхронной:
 
 ```python
-router.message.filter(F.chat_id == 100500)
+def has_attachments(message: Message) -> bool:
+    return bool(message.body and message.body.attachments)
+
+
+@router.message(has_attachments)
+async def with_attachments(message: Message) -> None: ...
 ```
 
-Root filters выполняются до filters конкретного handler.
-
-## Callable filters
-
-Observer принимает обычную или асинхронную callable-функцию:
+Если у фильтра есть настройки, сделайте класс:
 
 ```python
-from aiomax2.types import Message
+from aiomax2.filters import Filter
 
 
-def has_text(message: Message) -> bool:
-    return message.text is not None
+class FromChat(Filter):
+    def __init__(self, *chat_ids: int) -> None:
+        self.chat_ids = chat_ids
+
+    async def __call__(self, message: Message) -> bool:
+        return message.chat_id in self.chat_ids
 
 
-@router.message(has_text)
-async def text_message(message: Message) -> None:
-    await message.answer("Получен текст")
+@router.message(FromChat(-100, -200))
+async def from_chat(message: Message) -> None: ...
 ```
 
-Для переиспользуемой логики используйте класс `Filter`:
-[как написать собственный filter →](custom-filters.md).
-
-## Регистрация без decorator
+Вместо `True` можно вернуть словарь. Его значения получат следующие фильтры и
+обработчик:
 
 ```python
-async def hello(message: Message) -> None:
-    await message.answer("Привет")
+class OrderNumber(Filter):
+    async def __call__(self, message: Message) -> bool | dict[str, int]:
+        text = message.text or ""
+        return {"number": int(text)} if text.isdecimal() else False
 
 
-router.message.register(hello, F.text == "hello")
+@router.message(OrderNumber())
+async def by_number(message: Message, number: int) -> None:
+    await message.answer(f"Заказ №{number}")
 ```
 
-## Куда дальше
+Фильтр тоже может запросить `bot`, `state` и
+[другие объекты](middleware.md#context).
 
-- [Command и `CommandObject`](commands.md)
-- [Все операции `F`](magic-filter.md)
-- [Собственные filters](custom-filters.md)
-- [Filters API Reference](reference/filters.md)
+Фильтры вызываются на каждое событие, поэтому не делайте в них долгих запросов.

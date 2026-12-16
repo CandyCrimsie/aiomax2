@@ -1,79 +1,49 @@
 # Форматирование текста
 
-MAX API принимает два значения `format`: `markdown` и `html`. Их можно
-передавать строкой или через enum:
+Без параметра `format` текст отправляется как есть. Чтобы включить разметку,
+выберите HTML или Markdown:
 
 ```python
 from aiomax2 import TextFormat
 from aiomax2.types import Message
 
 
-async def send_formatted(message: Message) -> None:
-    await message.answer(
-        "<b>Жирный</b> <i>курсив</i>",
-        format=TextFormat.HTML,
-    )
-
-    await message.answer(
-        "**Жирный** _курсив_",
-        format=TextFormat.MARKDOWN,
-    )
+async def formatted(message: Message) -> None:
+    await message.answer("<b>Важно:</b> бот обновлён", format=TextFormat.HTML)
+    await message.answer("**Важно:** бот обновлён", format=TextFormat.MARKDOWN)
 ```
 
-Без `format` текст отправляется как plain text. `aiomax2` не парсит и не
-переписывает разметку: она передаётся MAX API.
+Вместо `TextFormat` можно передать строку `"html"` или `"markdown"`.
 
-## MAX Markdown
+| Вид | HTML | Markdown |
+|---|---|---|
+| Жирный | `<b>`, `<strong>` | `**текст**`, `__текст__` |
+| Курсив | `<i>`, `<em>` | `*текст*`, `_текст_` |
+| Подчёркнутый | `<u>`, `<ins>` | `++текст++` |
+| Зачёркнутый | `<s>`, `<del>` | `~~текст~~` |
+| Выделенный | `<mark>` | `^^текст^^` |
+| Код | `<code>`, `<pre>` | `` `код` `` |
+| Ссылка | `<a href="https://max.ru">MAX</a>` | `[MAX](https://max.ru)` |
+| Упоминание | `<a href="max://user/100">Имя</a>` | `[Имя](max://user/100)` |
+| Заголовок | `<h1>` … `<h6>` | `# Заголовок` |
+| Цитата | `<blockquote>` | `> Цитата` |
 
-Это диалект Markdown, описанный MAX, а не обещание полной совместимости с
-CommonMark, GFM или Telegram Markdown.
+!!! warning "Текст от пользователя"
 
-| Возможность | Синтаксис |
-|---|---|
-| Курсив | `*текст*` или `_текст_` |
-| Жирный | `**текст**` или `__текст__` |
-| Зачёркнутый | `~~текст~~` |
-| Подчёркнутый | `++текст++` |
-| Код | `` `код` ``; блок — тройные backticks |
-| Ссылка | `[MAX](https://dev.max.ru/)` |
-| Упоминание MAX user | `[Имя](max://user/123456)` |
-| Выделение | `^^текст^^` |
-| Заголовок | `# Заголовок` |
-| Цитата | `> Цитата` |
+    Библиотека не экранирует текст. Если вставляете в HTML то, что написал
+    пользователь, обработайте это функцией `html.escape()`:
 
-MAX API на данный момент не предоставляет отдельный version identifier для
-Markdown. Используется значение `markdown` с синтаксисом из официальной
-документации MAX. Поэтому `MARKDOWN_V2` в `TextFormat` не добавлен.
+    ```python
+    import html
 
-## HTML
 
-Официальная документация перечисляет следующие группы тегов:
+    async def greet(message: Message) -> None:
+        name = html.escape(message.text or "")
+        await message.answer(f"Привет, <b>{name}</b>", format=TextFormat.HTML)
+    ```
 
-- `<i>` / `<em>` — курсив;
-- `<b>` / `<strong>` — жирный;
-- `<del>` / `<s>` — зачёркнутый;
-- `<ins>` / `<u>` — подчёркнутый;
-- `<pre>` / `<code>` — форматированный код;
-- `<a href="...">` — ссылка, включая `max://user/{user_id}`;
-- `<mark>` — выделение;
-- `<h1>` … `<h6>` — заголовки;
-- `<blockquote>` — цитата.
+Ссылки и упоминания в [комментариях](comments.md) MAX не поддерживает.
 
-Собственного HTML parser в библиотеке нет. Используйте только синтаксис,
-который документирует MAX.
-
-## Поддерживаемые методы
-
-`format` проходит без изменения через:
-
-- `Bot.send_message()`, `Message.answer()` и `Message.reply()`;
-- `Bot.edit_message()` и `Message.edit_text()`;
-- `Bot.answer_callback()` / `Callback.answer()` при изменении сообщения;
-- `send_comment()` и `edit_comment()`.
-
-Для комментариев MAX отдельно указывает, что hyperlinks и user mentions не
-поддерживаются. Не полагайтесь на `<a>`, Markdown links или `max://user/...` в
-тексте комментария.
-
-Актуальный синтаксис приведён в
-[официальной документации MAX](https://dev.max.ru/docs-api/use-cases/sending-messages/text-formatting).
+Markdown здесь свой, он отличается от Markdown в Telegram и на GitHub. Полное
+описание — в
+[документации MAX](https://dev.max.ru/docs-api/use-cases/sending-messages/text-formatting).

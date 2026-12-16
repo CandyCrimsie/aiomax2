@@ -1,13 +1,13 @@
-# FSM
+# Диалоги (FSM)
 
-Finite State Machine помогает вести многошаговый диалог. `aiomax2` предоставляет
-`State`, `StatesGroup`, `FSMContext`, стратегии ключей и async storage API.
+FSM помогает вести разговор из нескольких шагов: бот запоминает, на каком шаге
+пользователь и что он уже ответил.
 
-## Анкета: имя и возраст
+## Пример: анкета
 
 ```python
 from aiomax2 import Router
-from aiomax2.filters import CommandStart
+from aiomax2.filters import Command
 from aiomax2.fsm import FSMContext, State, StatesGroup
 from aiomax2.types import Message
 
@@ -19,16 +19,22 @@ class Form(StatesGroup):
     age = State()
 
 
-@router.message(CommandStart())
-async def start(message: Message, state: FSMContext) -> None:
+@router.message(Command("cancel"))
+async def cancel(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await message.answer("Отменено")
+
+
+@router.message(Command("form"))
+async def start_form(message: Message, state: FSMContext) -> None:
     await state.set_state(Form.name)
     await message.answer("Как вас зовут?")
 
 
 @router.message(Form.name)
-async def save_name(message: Message, state: FSMContext) -> None:
+async def get_name(message: Message, state: FSMContext) -> None:
     if not message.text:
-        await message.answer("Отправьте имя текстом")
+        await message.answer("Напишите имя текстом")
         return
     await state.update_data(name=message.text)
     await state.set_state(Form.age)
@@ -36,29 +42,132 @@ async def save_name(message: Message, state: FSMContext) -> None:
 
 
 @router.message(Form.age)
-async def save_age(message: Message, state: FSMContext) -> None:
-    if not message.text or not message.text.isdigit():
-        await message.answer("Отправьте возраст числом")
+async def get_age(message: Message, state: FSMContext) -> None:
+    if not message.text or not message.text.isdecimal():
+        await message.answer("Напишите возраст числом")
         return
-    data = await state.update_data(age=int(message.text))
-    await message.answer(f"Готово: {data['name']}, {data['age']}")
+    data = await state.get_data()
     await state.clear()
+    await message.answer(f"Записал: {data['name']}, {message.text}")
 ```
 
-`Dispatcher` по умолчанию использует стратегию `USER_IN_CHAT`: состояние
-разделяется по bot, chat и user. Доступны также `CHAT` и `GLOBAL_USER`.
+Как это работает:
 
-## Storage
+1. `StatesGroup` перечисляет шаги.
+2. `set_state()` переводит пользователя на шаг.
+3. `Form.name` в декораторе — фильтр: обработчик сработает только на этом шаге.
+4. `update_data()` сохраняет ответ, `get_data()` возвращает все ответы.
+5. `clear()` завершает диалог и удаляет данные.
 
-По умолчанию создаётся `MemoryStorage`. Оно подходит для тестов, локальной
-разработки и простого single-process bot, но данные теряются при перезапуске и
-не разделяются между workers.
+`/cancel` зарегистрирован первым. Иначе на шаге `Form.name` бот принял бы
+текст «/cancel» за имя.
 
-Для multi-process production потребуется внешнее storage. Optional external
-storage adapters и event isolation находятся в roadmap. Сейчас можно
-реализовать собственный `BaseStorage` и передать его в
-`Dispatcher(storage=...)`; Redis не является обязательной инфраструктурой.
+## Методы FSMContext
 
-Полные signatures `FSMContext`, states и storage:
-[FSM API Reference](reference/fsm.md).
+| Метод | Что делает |
+|---|---|
+| `set_state(state)` | Переходит к шагу |
+| `get_state()` | Возвращает имя шага, например `"Form:name"`, или `None` |
+| `update_data(**values)` | Дополняет сохранённые данные |
+| `get_data()` | Возвращает данные |
+| `set_data(data)` | Заменяет данные целиком |
+| `clear()` | Сбрасывает шаг и данные |
 
+## Несколько шагов в одном фильтре
+
+```python
+from aiomax2.filters import StateFilter
+
+
+@router.message(Command("status"), StateFilter(Form.name, Form.age))
+async def in_form(message: Message) -> None:
+    await message.answer("Вы заполняете анкету")
+
+
+@router.message(Command("status"), StateFilter(None))
+async def no_form(message: Message) -> None:
+    await message.answer("Анкета не начата")
+```
+
+`StateFilter(None)` срабатывает, когда диалога нет.
+
+Как и `/cancel`, такие команды регистрируйте выше обработчиков шагов, иначе их
+текст примут за ответ.
+
+## Чьё это состояние
+
+По умолчанию у каждого пользователя своё состояние в каждом чате. Это можно
+изменить:
+
+```python
+from aiomax2 import Dispatcher
+from aiomax2.fsm import FSMStrategy
+
+dp = Dispatcher(fsm_strategy=FSMStrategy.CHAT)
+```
+
+| Стратегия | Состояние общее для |
+|---|---|
+| `USER_IN_CHAT` | Одного пользователя в одном чате |
+| `CHAT` | Всех участников чата |
+| `GLOBAL_USER` | Одного пользователя во всех чатах |
+
+Если FSM не нужен, отключите его: `Dispatcher(disable_fsm=True)`.
+
+## Где хранятся данные
+
+По умолчанию всё лежит в памяти процесса (`MemoryStorage`). Данные пропадут
+при перезапуске, а несколько процессов не увидят состояния друг друга.
+
+Для постоянного хранения напишите своё хранилище на основе `BaseStorage`.
+Пример с JSON-файлом показывает, какие методы нужны:
+
+```python
+import json
+from pathlib import Path
+from typing import Any
+
+from aiomax2.fsm import BaseStorage, StorageKey
+
+
+class JsonStorage(BaseStorage):
+    """Учебный пример: для рабочего бота возьмите базу данных."""
+
+    def __init__(self, path: str) -> None:
+        self.path = Path(path)
+        self.records: dict[str, dict[str, Any]] = {}
+        if self.path.exists():
+            self.records = json.loads(self.path.read_text("utf-8"))
+
+    def _save(self, key: StorageKey, field: str, value: Any) -> None:
+        name = f"{key.bot_id}:{key.chat_id}:{key.user_id}"
+        self.records.setdefault(name, {})[field] = value
+        self.path.write_text(json.dumps(self.records), "utf-8")
+
+    def _load(self, key: StorageKey) -> dict[str, Any]:
+        return self.records.get(f"{key.bot_id}:{key.chat_id}:{key.user_id}", {})
+
+    async def set_state(self, key: StorageKey, state: str | None) -> None:
+        self._save(key, "state", state)
+
+    async def get_state(self, key: StorageKey) -> str | None:
+        return self._load(key).get("state")
+
+    async def set_data(self, key: StorageKey, data: dict[str, Any]) -> None:
+        self._save(key, "data", data)
+
+    async def get_data(self, key: StorageKey) -> dict[str, Any]:
+        return dict(self._load(key).get("data", {}))
+```
+
+Передайте хранилище в `Dispatcher(storage=JsonStorage("fsm.json"))`. Если ему
+нужно закрывать соединение, переопределите `close()` и вызывайте
+`await dp.close()` при остановке бота.
+
+!!! note "Ключ состояния"
+
+    Пока бот не вызвал `get_my_info()`, вместо его ID в ключе используется хеш
+    токена. С постоянным хранилищем вызывайте `get_my_info()` до начала
+    обработки событий, чтобы ключи всегда были одинаковыми.
+
+Сигнатуры всех классов — в [справочнике FSM](reference/fsm.md).

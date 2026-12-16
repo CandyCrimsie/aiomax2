@@ -1,265 +1,131 @@
-# Все handlers и события
+# Все события
 
-Эта страница отвечает на два вопроса: какой observer использовать и какой
-объект получит handler. Для большинства ботов достаточно
-`router.message()` и `router.callback_query()`.
+Обычно хватает двух событий: `router.message` для сообщений и
+`router.callback_query` для нажатий на кнопки. Остальные пригодятся, когда бот
+работает в группах и каналах.
+
+| Что произошло | Декоратор | Что получает обработчик |
+|---|---|---|
+| Новое сообщение | `@router.message()` | `Message` |
+| Нажата кнопка | `@router.callback_query()` | `CallbackQuery` |
+| Сообщение изменено | `@router.message_edited()` | `Message` |
+| Сообщение удалено | `@router.message_removed()` | `MessageRemovedUpdate` |
+| **Диалог с ботом** | | |
+| Пользователь запустил бота | `@router.bot_started()` | `BotStartedUpdate` |
+| Пользователь остановил бота | `@router.bot_stopped()` | `BotStoppedUpdate` |
+| История очищена | `@router.dialog_cleared()` | `DialogClearedUpdate` |
+| Диалог удалён | `@router.dialog_removed()` | `DialogRemovedUpdate` |
+| Уведомления выключены | `@router.dialog_muted()` | `DialogMutedUpdate` |
+| Уведомления включены | `@router.dialog_unmuted()` | `DialogUnmutedUpdate` |
+| **Группы и каналы** | | |
+| Бота добавили | `@router.bot_added()` | `BotAddedToChatUpdate` |
+| Бота удалили | `@router.bot_removed()` | `BotRemovedFromChatUpdate` |
+| Добавлен участник | `@router.user_added()` | `UserAddedToChatUpdate` |
+| Удалён участник | `@router.user_removed()` | `UserRemovedFromChatUpdate` |
+| Изменилось название | `@router.chat_title_changed()` | `ChatTitleChangedUpdate` |
+| Изменились права бота | `@router.bot_admin_permissions_changed()` | `BotAdminPermissionsChangedUpdate` |
+| **Комментарии к постам** | | |
+| Новый комментарий | `@router.comment_created()` | `Message` |
+| Комментарий изменён | `@router.comment_edited()` | `Message` |
+| Комментарий удалён | `@router.comment_removed()` | `CommentRemovedUpdate` |
+
+Имя декоратора совпадает с `update_type` в MAX. Исключений два:
+`router.message` соответствует `message_created`, а `router.callback_query` —
+`message_callback`. Полные имена тоже работают.
+
+Все поля перечислены в [справочнике типов](reference/types.md#updates).
+
+## Запуск бота и стартовая ссылка
+
+`bot_started` приходит, когда пользователь нажимает кнопку запуска. Если он
+перешёл по ссылке вида `https://max.ru/<имя_бота>?start=promo42`, значение
+после `start=` окажется в `payload`:
 
 ```python
-from aiomax2 import Router
+from aiomax2 import Bot, Router
+from aiomax2.types import BotStartedUpdate
 
 router = Router()
-```
-
-## Полная таблица observers
-
-| Что произошло | Handler | Получает | MAX `update_type` | Полезные поля |
-|---|---|---|---|---|
-| Получено сообщение | `@router.message()` | `Message` | `message_created` | `text`, `message_id`, `chat_id`, `user_id`, `sender` |
-| Нажата callback-кнопка | `@router.callback_query()` | `CallbackQuery` | `message_callback` | `callback_id`, `payload`, `user`, `message` |
-| Сообщение изменено | `@router.message_edited()` | `Message` | `message_edited` | `text`, `message_id`, `chat_id` |
-| Сообщение удалено | `@router.message_removed()` | `MessageRemovedUpdate` | `message_removed` | `message_id`, `chat_id`, `user_id` |
-| Комментарий создан | `@router.comment_created()` | `Message` | `comment_created` | `message_id`, `text`, `chat_id` |
-| Комментарий изменён | `@router.comment_edited()` | `Message` | `comment_edited` | `message_id`, `text`, `chat_id` |
-| Комментарий удалён | `@router.comment_removed()` | `CommentRemovedUpdate` | `comment_removed` | `message_id`, `post_id`, `chat_id`, `user_id` |
-| Бот добавлен в чат | `@router.bot_added()` | `BotAddedToChatUpdate` | `bot_added` | `chat_id`, `user`, `is_channel` |
-| Бот удалён из чата | `@router.bot_removed()` | `BotRemovedFromChatUpdate` | `bot_removed` | `chat_id`, `user`, `is_channel` |
-| Пользователь добавлен | `@router.user_added()` | `UserAddedToChatUpdate` | `user_added` | `chat_id`, `user`, `inviter_id` |
-| Пользователь удалён | `@router.user_removed()` | `UserRemovedFromChatUpdate` | `user_removed` | `chat_id`, `user`, `admin_id` |
-| Пользователь запустил бота | `@router.bot_started()` | `BotStartedUpdate` | `bot_started` | `chat_id`, `user`, `payload`, `user_locale` |
-| Пользователь остановил бота | `@router.bot_stopped()` | `BotStoppedUpdate` | `bot_stopped` | `chat_id`, `user`, `user_locale` |
-| История диалога очищена | `@router.dialog_cleared()` | `DialogClearedUpdate` | `dialog_cleared` | `chat_id`, `user` |
-| Диалог удалён | `@router.dialog_removed()` | `DialogRemovedUpdate` | `dialog_removed` | `chat_id`, `user` |
-| Диалог заглушён | `@router.dialog_muted()` | `DialogMutedUpdate` | `dialog_muted` | `chat_id`, `user`, `muted_until` |
-| Заглушение снято | `@router.dialog_unmuted()` | `DialogUnmutedUpdate` | `dialog_unmuted` | `chat_id`, `user` |
-| Изменено название чата | `@router.chat_title_changed()` | `ChatTitleChangedUpdate` | `chat_title_changed` | `chat_id`, `title`, `user` |
-| Изменены права бота | `@router.bot_admin_permissions_changed()` | `BotAdminPermissionsChangedUpdate` | `bot_admin_permissions_changed` | `chat_id`, `bot_id`, `is_admin`, `permissions` |
-| Любой typed/unknown update | `@router.update()` | `Update` или подкласс | любое | `update_type`, `timestamp` |
-
-Aliases:
-
-```python
-router.message is router.message_created
-router.callback_query is router.message_callback
-```
-
-## Сообщения
-
-```python
-from aiomax2.types import Message, MessageRemovedUpdate
-
-
-@router.message()
-async def created(message: Message) -> None:
-    await message.answer(f"Получено: {message.text!r}")
-
-
-@router.message_edited()
-async def edited(message: Message) -> None:
-    print("edited", message.message_id, message.text)
-
-
-@router.message_removed()
-async def removed(update: MessageRemovedUpdate) -> None:
-    print("removed", update.message_id, update.chat_id, update.user_id)
-```
-
-Removed event не содержит полноценный `Message`, поэтому shortcuts
-`answer()` / `reply()` у него отсутствуют.
-
-## Callback
-
-```python
-from aiomax2 import F
-from aiomax2.types import CallbackQuery
-
-
-@router.callback_query(F.payload == "confirm")
-async def callback(callback_query: CallbackQuery) -> None:
-    print(callback_query.user.user_id)
-    await callback_query.answer(text="Подтверждено")
-```
-
-`callback_query.message` имеет тип `Message | None`: исходное сообщение могло
-стать недоступным. Полный flow с клавиатурой: [Callback](callbacks.md).
-
-## Комментарии
-
-```python
-from aiomax2.types import CommentRemovedUpdate, Message
-
-
-@router.comment_created()
-async def comment_created(message: Message) -> None:
-    print("created", message.message_id, message.text)
-
-
-@router.comment_edited()
-async def comment_edited(message: Message) -> None:
-    print("edited", message.message_id, message.text)
-
-
-@router.comment_removed()
-async def comment_removed(update: CommentRemovedUpdate) -> None:
-    print("removed", update.message_id, update.post_id)
-```
-
-MAX update contract использует `Message` для создания/изменения комментария.
-Ответы comment API используют отдельный `CommentMessage`.
-
-## Бот в чате
-
-```python
-from aiomax2.types import BotAddedToChatUpdate, BotRemovedFromChatUpdate
-
-
-@router.bot_added()
-async def bot_added(update: BotAddedToChatUpdate) -> None:
-    # Для каналов MAX не передаёт user
-    user_id = update.user.user_id if update.user is not None else None
-    print(update.chat_id, user_id, update.is_channel)
-
-
-@router.bot_removed()
-async def bot_removed(update: BotRemovedFromChatUpdate) -> None:
-    print(update.chat_id, update.is_channel)
-```
-
-Поле `user` в этих двух событиях равно `None` для каналов: MAX перестал
-передавать его в `bot_added` с ноября, а в `bot_removed` с декабря 2026 года.
-
-## Участники чата
-
-```python
-from aiomax2.types import UserAddedToChatUpdate, UserRemovedFromChatUpdate
-
-
-@router.user_added()
-async def user_added(update: UserAddedToChatUpdate) -> None:
-    print(update.chat_id, update.user.user_id, update.inviter_id)
-
-
-@router.user_removed()
-async def user_removed(update: UserRemovedFromChatUpdate) -> None:
-    print(update.chat_id, update.user.user_id, update.admin_id)
-```
-
-`inviter_id` и `admin_id` могут быть `None`.
-
-## Запуск и остановка бота
-
-```python
-from aiomax2.types import BotStartedUpdate, BotStoppedUpdate
 
 
 @router.bot_started()
-async def bot_started(update: BotStartedUpdate) -> None:
-    print(update.chat_id, update.user.user_id, update.payload)
-
-
-@router.bot_stopped()
-async def bot_stopped(update: BotStoppedUpdate) -> None:
-    print(update.chat_id, update.user.user_id)
+async def started(event: BotStartedUpdate, bot: Bot) -> None:
+    text = f"Промокод {event.payload}" if event.payload else "Добро пожаловать!"
+    await bot.send_message(text, user_id=event.user.user_id)
 ```
 
-`BotStartedUpdate.payload` — start payload MAX, если он был передан.
+У этого события нет метода `answer()`, поэтому ответ отправляют через `bot`.
+Метод есть только у `Message` и `CallbackQuery`.
 
-## События диалога
+## Бот в группе или канале
 
 ```python
-from aiomax2.types import (
-    DialogClearedUpdate,
-    DialogMutedUpdate,
-    DialogRemovedUpdate,
-    DialogUnmutedUpdate,
-)
+from aiomax2.types import BotAddedToChatUpdate, UserAddedToChatUpdate
 
 
-@router.dialog_cleared()
-async def cleared(update: DialogClearedUpdate) -> None:
-    print(update.chat_id)
+@router.bot_added()
+async def added(event: BotAddedToChatUpdate) -> None:
+    who = event.user.full_name if event.user else "неизвестно"
+    print(f"Чат {event.chat_id}, добавил: {who}")
 
 
-@router.dialog_removed()
-async def removed_dialog(update: DialogRemovedUpdate) -> None:
-    print(update.chat_id)
-
-
-@router.dialog_muted()
-async def muted(update: DialogMutedUpdate) -> None:
-    print(update.chat_id, update.muted_until)
-
-
-@router.dialog_unmuted()
-async def unmuted(update: DialogUnmutedUpdate) -> None:
-    print(update.chat_id)
+@router.user_added()
+async def welcome(event: UserAddedToChatUpdate, bot: Bot) -> None:
+    await bot.send_message(
+        f"Добро пожаловать, {event.user.first_name}!",
+        chat_id=event.chat_id,
+    )
 ```
 
-## Название чата и права бота
+В `bot_added` и `bot_removed` поле `user` для каналов равно `None`: MAX его не
+передаёт.
 
-```python
-from aiomax2.types import (
-    BotAdminPermissionsChangedUpdate,
-    ChatTitleChangedUpdate,
-)
+Метода, который вернул бы список всех чатов бота, в MAX нет. Если он вам нужен,
+сохраняйте `chat_id` из `bot_added` и убирайте его по `bot_removed`.
 
+## Права администратора
 
-@router.chat_title_changed()
-async def title_changed(update: ChatTitleChangedUpdate) -> None:
-    print(update.chat_id, update.title, update.user.user_id)
+`bot_admin_permissions_changed` MAX присылает только через
+[Webhook](webhook.md). При Long Polling этого события не будет.
 
+## Любое событие
 
-@router.bot_admin_permissions_changed()
-async def permissions_changed(
-    update: BotAdminPermissionsChangedUpdate,
-) -> None:
-    print(update.chat_id, update.bot_id, update.is_admin, update.permissions)
-```
-
-!!! note
-
-    `bot_admin_permissions_changed` поддерживается Webhook, но в текущем MAX
-    не доставляется через Long Polling.
-
-## Общий `router.update`
+`router.update()` принимает события всех типов, включая те, о которых
+библиотека ещё не знает. Они приходят как базовый `Update`, а незнакомые поля
+сохраняются:
 
 ```python
 from aiomax2.types import Update
 
 
-def unknown_only(update: Update) -> bool:
+def is_unknown(update: Update) -> bool:
     return type(update) is Update
 
 
-@router.update(unknown_only)
+@router.update(is_unknown)
 async def unknown(update: Update) -> None:
-    print("Unknown MAX update", update.update_type)
+    print("Новый тип события:", update.update_type)
 ```
 
-!!! warning
+!!! warning "Это не способ логировать всё подряд"
 
-    `router.update()` не является пассивным logger. Если его handler обработал
-    событие, конкретный observer этого router больше не запускается. Для
-    сквозного logging используйте outer [middleware](middleware.md).
+    Если `router.update()` обработал событие, обработчики конкретных типов уже
+    не сработают. Для логов используйте [middleware](middleware.md).
 
-Unknown `update_type` сохраняется как generic `Update`, включая дополнительные
-поля. Это обеспечивает forward compatibility.
+`router.update()` не влияет на список событий, которые запрашивает бот. Если
+кроме него есть другие обработчики, перечислите нужные типы явно в
+[`allowed_updates`](polling.md) или [`update_types`](webhook.md).
 
-## Wire update и event object
+## Исходное событие
 
-Handler сообщения получает `Message`, а исходный envelope остаётся доступен
-через `event_update` / `update`:
+`Message` и `CallbackQuery` — это содержимое события. Если нужны поля самого
+события, например язык пользователя, запросите аргумент `event_update`:
 
 ```python
 from aiomax2.types import Message, MessageCreatedUpdate
 
 
 @router.message()
-async def handler(
-    message: Message,
-    event_update: MessageCreatedUpdate,
-) -> None:
-    print(message.text, event_update.timestamp)
+async def with_locale(message: Message, event_update: MessageCreatedUpdate) -> None:
+    print(event_update.user_locale)
 ```
-
-См. [Dependency Injection](dependency-injection.md),
-[Updates Reference](reference/updates.md) и [Message Reference](reference/message.md).

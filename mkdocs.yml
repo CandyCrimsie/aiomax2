@@ -1,19 +1,56 @@
 site_name: aiomax2
-site_description: Асинхронный Python-фреймворк для MAX Bot API
+site_description: Асинхронный Python-фреймворк для ботов в MAX
 site_url: https://candycrimsie.github.io/aiomax2/
 repo_url: https://github.com/CandyCrimsie/aiomax2
 repo_name: CandyCrimsie/aiomax2
+edit_uri: edit/main/docs/
 
 theme:
   name: material
   language: ru
+  icon:
+    logo: material/robot-outline
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: Включить тёмную тему
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Включить светлую тему
   features:
+    - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
-    - navigation.indexes
+    - navigation.footer
     - navigation.top
+    - navigation.tracking
+    - toc.follow
     - search.suggest
     - search.highlight
+    - content.action.edit
     - content.code.copy
+    - content.tabs.link
+
+extra_css:
+  - assets/extra.css
+
+exclude_docs: |
+  hooks.py
+
+hooks:
+  - docs/hooks.py
+
+validation:
+  links:
+    anchors: warn
 
 plugins:
   - search
@@ -23,6 +60,9 @@ plugins:
           paths: [src]
           options:
             docstring_style: google
+            heading_level: 3
+            filters: ["!^_", "^__init__$"]
+            show_labels: false
             show_source: false
             show_root_heading: true
             show_signature_annotations: true
@@ -31,65 +71,57 @@ plugins:
 
 nav:
   - Главная: index.md
-  - Шпаргалка: recipes.md
   - Начало работы:
       - Установка: installation.md
+      - Сертификаты: certificates.md
       - Первый бот: quickstart.md
-      - Структура приложения: application-structure.md
-      - Long Polling: polling.md
-      - Webhook: webhook.md
-  - Обработка событий:
-      - Handlers:
-          - Основы: handlers.md
-          - Все события: events.md
-      - Router и Dispatcher: router.md
-      - Filters:
-          - Основы: filters.md
-          - Command: commands.md
-          - Magic Filter F: magic-filter.md
-          - Собственные фильтры: custom-filters.md
-      - Dependency Injection: dependency-injection.md
-      - Middleware: middleware.md
-      - FSM: fsm.md
-  - Работа с MAX:
-      - Сообщения: messages.md
-      - Inline-клавиатуры: keyboards.md
-      - Callback: callbacks.md
-      - Форматирование: formatting.md
-      - Загрузка файлов: uploads.md
-      - Чаты и участники: chats.md
-      - Комментарии: comments.md
-      - Подписки: subscriptions.md
-      - Мини-приложения: web-apps.md
-  - API Reference:
-      - Bot: reference/bot.md
-      - Dispatcher: reference/dispatcher.md
-      - Router: reference/router.md
-      - Message: reference/message.md
-      - CallbackQuery: reference/callback-query.md
-      - Updates: reference/updates.md
-      - Filters: reference/filters.md
-      - FSM: reference/fsm.md
-      - Keyboards: reference/keyboards.md
-      - Types: reference/types.md
-      - Exceptions: reference/exceptions.md
-  - Эксплуатация:
-      - Ошибки: errors.md
-      - Rate limits: rate-limits.md
-      - TLS и сертификаты: certificates.md
-  - Для разработчиков aiomax2:
-      - Покрытие MAX API: api-coverage.md
-      - Сверка с upstream: upstream-conformance.md
-      - Архитектура: architecture.md
-      - Roadmap: roadmap.md
-      - Исследование: research.md
-      - Live smoke-test: live-testing.md
+      - Структура проекта: application-structure.md
       - Миграция с aiogram: migration-from-aiogram.md
+  - Руководство:
+      - Обработка событий:
+          - Обработчики и роутеры: handlers.md
+          - Все события: events.md
+          - Фильтры: filters.md
+          - Диалоги (FSM): fsm.md
+          - Middleware и зависимости: middleware.md
+      - Возможности MAX:
+          - Сообщения: messages.md
+          - Кнопки и callback: keyboards.md
+          - Форматирование: formatting.md
+          - Фото и файлы: uploads.md
+          - Чаты и участники: chats.md
+          - Комментарии: comments.md
+          - Мини-приложения: web-apps.md
+      - Запуск:
+          - Long Polling: polling.md
+          - Webhook: webhook.md
+          - Ошибки и лимиты: errors.md
+          - Тестирование: testing.md
+  - Рецепты: recipes.md
+  - Справочник:
+      - Методы Bot: reference/bot.md
+      - Dispatcher и Router: reference/dispatcher.md
+      - Фильтры: reference/filters.md
+      - FSM: reference/fsm.md
+      - Клавиатуры: reference/keyboards.md
+      - Типы: reference/types.md
+      - Исключения: reference/exceptions.md
+  - О проекте:
+      - Соответствие MAX API: upstream-conformance.md
+      - Архитектура: architecture.md
+      - Планы: roadmap.md
+      - Проверка на реальном MAX: live-testing.md
 
 markdown_extensions:
   - admonition
   - attr_list
-  - pymdownx.highlight:
-      anchor_linenums: true
-  - pymdownx.superfences
+  - md_in_html
   - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true

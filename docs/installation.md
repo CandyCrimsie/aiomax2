@@ -1,134 +1,84 @@
 # Установка
 
-## Требования
-
-- Python 3.12 или новее;
-- рабочий токен бота MAX;
-- доступ к `https://platform-api2.max.ru`;
-- доверенный CA для TLS-цепочки MAX API; см.
-  [TLS и сертификаты](certificates.md).
-
-## Установка из PyPI
-
-Рекомендуемый способ установки:
+Нужен Python 3.12 или новее.
 
 ```bash
 pip install aiomax2
 ```
 
-Чтобы зафиксировать версию, укажите нужную опубликованную версию явно в
-команде установки или файле зависимостей.
-
-Проверить установленную версию:
+Проверьте, что пакет установлен:
 
 ```bash
 python -c "import aiomax2; print(aiomax2.__version__)"
 ```
 
-## Установка development-версии
+## Токен бота
 
-Актуальную ветку `main` можно установить напрямую из GitHub:
+Бота создают на
+[платформе MAX для партнёров](https://dev.max.ru/docs/chatbots/bots-create).
+После модерации токен можно скопировать в разделе **Чат-боты** → **⋮** →
+**Настройки**.
 
-```bash
-pip install "aiomax2 @ git+https://github.com/CandyCrimsie/aiomax2.git"
-```
+Храните токен в переменной окружения, а не в коде:
 
-Development-версия может содержать изменения, которых ещё нет в последнем
-релизе PyPI.
+=== "Linux и macOS"
 
-## Установка для разработки
+    ```bash
+    export MAX_BOT_TOKEN="ваш-токен"
+    ```
 
-```bash
-git clone https://github.com/CandyCrimsie/aiomax2.git
-cd aiomax2
-python -m venv .venv
-```
+=== "Windows PowerShell"
 
-Linux/macOS:
+    ```powershell
+    $env:MAX_BOT_TOKEN = "ваш-токен"
+    ```
 
-```bash
-source .venv/bin/activate
-```
+## Проверка подключения
 
-Windows PowerShell:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-Затем:
-
-```bash
-python -m pip install -e ".[dev]"
-```
-
-Токен удобно передавать через переменную окружения.
-
-Linux/macOS:
-
-```bash
-export MAX_BOT_TOKEN="..."
-```
-
-Windows PowerShell:
-
-```powershell
-$env:MAX_BOT_TOKEN = "..."
-```
-
-Не помещайте токен в исходный код или Git.
-
-Если Python не доверяет TLS-цепочке `platform-api2.max.ru`, настройте
-системное trust store или передайте отдельный CA bundle. Подробности:
-[TLS и сертификаты](certificates.md).
-
-## Пользовательская ClientSession
+Этот скрипт запрашивает у MAX имя бота:
 
 ```python
+import asyncio
 import os
-
-import aiohttp
 
 from aiomax2 import Bot
 
 
 async def main() -> None:
-    token = os.environ["MAX_BOT_TOKEN"]
-    headers = {"User-Agent": "my-max-bot/1.0"}
+    async with Bot(os.environ["MAX_BOT_TOKEN"]) as bot:
+        me = await bot.get_my_info()
+        print(me.full_name, me.username)
 
-    async with aiohttp.ClientSession(headers=headers) as session:
-        bot = Bot(token, session=session)
 
-        try:
-            await bot.get_my_info()
-        finally:
-            await bot.close()
+if __name__ == "__main__":
+    asyncio.run(main())
 ```
 
-`Authorization` добавляется библиотекой к каждому запросу MAX API: вручную
-добавлять token в headers не требуется.
+| Что вы видите | Что делать |
+|---|---|
+| Имя бота | Всё готово, переходите к [первому боту](quickstart.md) |
+| `CERTIFICATE_VERIFY_FAILED` | [Установите сертификаты Минцифры](certificates.md) |
+| `UnauthorizedError` | Проверьте токен |
 
-Остальные пользовательские headers сохраняются.
+## Версия из репозитория { #main }
 
-`Bot.close()` не закрывает переданную `ClientSession` — жизненным циклом
-такой session управляет пользователь.
+Документация описывает ветку `main`. По сравнению с версией `0.1.0` на PyPI в
+ней появились:
 
-Даже если custom session создана с:
+- `callback.action` и `callback.param`;
+- `command.params` и `command.mention`;
+- `bot.add_members()` и `bot.username`;
+- `validate_init_data()` для мини-приложений;
+- `error.code` в ошибках MAX;
+- исправление для каналов: в `0.1.0` события `bot_added` и `bot_removed` без
+  `user` не разбираются.
 
-```python
-aiohttp.TCPConnector(ssl=False)
+Если они нужны до выхода следующей версии, установите библиотеку из
+репозитория:
+
+```bash
+pip install "aiomax2 @ git+https://github.com/CandyCrimsie/aiomax2.git"
 ```
 
-при безопасной конфигурации по умолчанию `aiomax2` применяет собственный
-проверяющий `SSLContext` на уровне HTTPS-request.
-
-Отключить проверку сертификата можно только явно:
-
-```python
-Bot(token, verify_ssl=False)
-```
-
-Этот режим предназначен только для диагностики и не рекомендуется для
-production.
-
-Headers пользовательской API session не переносятся на внешние upload URL.
+Как подготовить окружение для разработки самой библиотеки, описано в
+[CONTRIBUTING.md](https://github.com/CandyCrimsie/aiomax2/blob/main/CONTRIBUTING.md).

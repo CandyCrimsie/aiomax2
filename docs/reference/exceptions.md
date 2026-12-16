@@ -1,33 +1,57 @@
-# Exceptions Reference
+# Исключения
 
-Все framework exceptions наследуются от `Aiomax2Error`.
+Руководство: [Ошибки и лимиты](../errors.md).
 
-```python
-from aiomax2 import Bot
-from aiomax2.exceptions import MaxAPIError, NetworkError
-
-
-async def inspect_bot(bot: Bot) -> None:
-    try:
-        await bot.get_my_info()
-    except NetworkError as error:
-        print("Сеть или timeout", error)
-    except MaxAPIError as error:
-        print(error.status, error.message, error.payload)
+```text
+Aiomax2Error
+├── MaxAPIError                 MAX ответил ошибкой
+│   ├── BadRequestError         400
+│   ├── UnauthorizedError       401
+│   ├── ForbiddenError          403
+│   ├── NotFoundError           404
+│   ├── MethodNotAllowedError   405
+│   ├── RateLimitError          429
+│   └── ServerError             5xx
+├── ClientError                 корректного ответа нет
+│   ├── NetworkError
+│   │   └── RequestTimeoutError
+│   └── ResponseDecodeError
+├── ValidationError             неверные аргументы
+│   └── InitDataError           подпись мини-приложения не прошла проверку
+├── WebhookSecretError          неверный секрет
+├── WebhookPayloadError         тело запроса — не событие MAX
+├── BotNotBoundError            объект создан вручную и не связан с Bot
+├── RouterError                 ошибка подключения роутера
+├── ConfigurationError
+├── UnsupportedUpdateError
+└── SkipHandler                 передать событие следующему обработчику
 ```
-
-| Группа | Классы |
-|---|---|
-| Configuration/client | `ConfigurationError`, `ValidationError`, `BotNotBoundError`, `RouterError` |
-| Transport | `ClientError`, `NetworkError`, `RequestTimeoutError`, `ResponseDecodeError` |
-| MAX HTTP | `BadRequestError`, `UnauthorizedError`, `ForbiddenError`, `NotFoundError`, `MethodNotAllowedError`, `RateLimitError`, `ServerError` |
-| Webhook | `WebhookSecretError`, `WebhookPayloadError` |
-| Handler flow | `SkipHandler` |
-
-Практика: [Обработка ошибок](../errors.md).
 
 ::: aiomax2.exceptions
     options:
-      members: true
+      members:
+        - Aiomax2Error
+        - ConfigurationError
+        - ClientError
+        - NetworkError
+        - RequestTimeoutError
+        - ResponseDecodeError
+        - MaxAPIError
+        - BadRequestError
+        - UnauthorizedError
+        - ForbiddenError
+        - NotFoundError
+        - MethodNotAllowedError
+        - RateLimitError
+        - ServerError
+        - ValidationError
+        - InitDataError
+        - BotNotBoundError
+        - RouterError
+        - UnsupportedUpdateError
+        - WebhookSecretError
+        - WebhookPayloadError
+        - SkipHandler
       members_order: source
-      show_source: false
+      show_root_heading: false
+      show_root_toc_entry: false

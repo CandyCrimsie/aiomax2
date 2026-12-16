@@ -1,163 +1,136 @@
-# Handlers: начало работы
+# Обработчики и роутеры
 
-Handler — функция, которую вызывает `Dispatcher`, когда событие прошло filters
-выбранного observer. Начните с обычного сообщения:
+Обработчик — асинхронная функция, которая отвечает на событие. Её регистрируют
+в роутере через декоратор с названием события:
 
 ```python
-from aiomax2 import Router
-from aiomax2.types import Message
+from aiomax2 import F, Router
+from aiomax2.filters import Command
+from aiomax2.types import CallbackQuery, Message
 
 router = Router()
 
 
-@router.message()
-async def handler(message: Message) -> None:
-    await message.answer("Hello")
-```
-
-Чаще всего понадобятся три регистрации:
-
-```python
-from aiomax2 import F
-from aiomax2.filters import Command
-from aiomax2.types import CallbackQuery, Message
+@router.message(Command("help"))
+async def help_command(message: Message) -> None:
+    await message.answer("Чем помочь?")
 
 
-@router.message(Command("start"))
-async def start(message: Message) -> None:
-    await message.answer("Бот запущен")
-
-
-@router.callback_query(F.payload == "confirm")
-async def confirm(callback: CallbackQuery) -> None:
-    await callback.answer(text="Подтверждено")
+@router.callback_query(F.payload == "close")
+async def close(callback: CallbackQuery) -> None:
+    await callback.answer(text="Закрыто", attachments=[])
 
 
 @router.message_edited()
 async def edited(message: Message) -> None:
-    print(message.message_id, message.text)
+    print("Сообщение изменено:", message.text)
 ```
 
-[Все observers и события →](events.md)
+В скобках указывают [фильтры](filters.md). Без фильтров обработчик принимает
+любое событие своего типа. Весь список — на странице [Все события](events.md).
 
-## Термины
-
-| Термин | В примере | Что это |
-|---|---|---|
-| Observer | `router.message` | Точка регистрации handlers для одного события |
-| Handler | `async def start(...)` | Пользовательская функция обработки |
-| Filter | `Command("start")` | Условие выбора handler |
-| MAX update | `message_created` | Wire-значение поля `update_type` |
-| Event object | `Message` | Объект, переданный handler |
-| Alias | `router.message` | Удобное имя существующего observer |
-
-Два основных alias указывают на те же объекты observer:
+То же самое без декоратора:
 
 ```python
-router.message is router.message_created
-router.callback_query is router.message_callback
+router.message.register(help_command, Command("help"))
 ```
 
-Это не четыре разных механизма. В прикладном коде обычно используйте
-`router.message` и `router.callback_query`. Wire names нужны при настройке
-`update_types`, чтении raw payload и отладке MAX API.
+## Какой обработчик сработает
 
-## Основные observers
-
-| Что произошло | Рекомендуемый handler | Получает | MAX `update_type` | Альтернативное имя |
-|---|---|---|---|---|
-| Получено сообщение | `@router.message()` | `Message` | `message_created` | `@router.message_created()` |
-| Нажата callback-кнопка | `@router.callback_query()` | `CallbackQuery` | `message_callback` | `@router.message_callback()` |
-| Сообщение изменено | `@router.message_edited()` | `Message` | `message_edited` | — |
-| Сообщение удалено | `@router.message_removed()` | `MessageRemovedUpdate` | `message_removed` | — |
-| Получен любой update | `@router.update()` | конкретный `Update` | любое | — |
-
-Полная таблица 19 MAX events с полями и примерами находится на странице
-[Все события](events.md).
-
-## Decorator и `register()`
-
-Decorator:
+Обработчики проверяются в порядке регистрации, и срабатывает **первый**, чьи
+фильтры пропустили событие. Остальные его уже не увидят. Поэтому ставьте точные
+условия выше общих:
 
 ```python
-@router.message(F.text == "hello")
-async def hello(message: Message) -> None:
-    await message.answer("Привет")
-```
-
-Эквивалентная явная регистрация:
-
-```python
-async def hello(message: Message) -> None:
-    await message.answer("Привет")
-
-
-router.message.register(hello, F.text == "hello")
-```
-
-`.register()` есть у каждого observer.
-
-## Порядок обработки
-
-Handlers проверяются в порядке регистрации. Первый handler, у которого прошли
-все filters, завершает поиск для observer:
-
-```python
-@router.message(Command("start"))
-async def start(message: Message) -> None:
-    await message.answer("Start")
+@router.message(Command("price"))
+async def price(message: Message) -> None:
+    await message.answer("100 ₽")
 
 
 @router.message()
 async def fallback(message: Message) -> None:
-    await message.answer("Другая команда или сообщение")
+    await message.answer("Не понял. Попробуйте /help")
 ```
 
-Поэтому общий handler без filters регистрируйте после более точных.
-`SkipHandler` позволяет текущему handler передать событие следующему:
+Чтобы передать событие дальше, вызовите исключение `SkipHandler`:
 
 ```python
 from aiomax2.exceptions import SkipHandler
 
 
-@router.message()
-async def maybe_handle(message: Message) -> None:
-    if message.text is None:
-        raise SkipHandler
-    await message.answer("Получен текст")
+@router.message(F.text)
+async def count_messages(message: Message) -> None:
+    print("Ещё одно сообщение")
+    raise SkipHandler
 ```
 
-## Что можно получить в аргументах
+Если действие нужно выполнять для каждого события, лучше подойдёт
+[middleware](middleware.md).
 
-Кроме event object handler может получать `Bot`, `Dispatcher`, `Router`,
-исходный `Update`, `FSMContext`, результат `Command` и значения filters или
-middleware:
+## Аргументы
+
+Первым аргументом обработчик получает само событие. Остальные запрашивают по
+имени:
 
 ```python
 from aiomax2 import Bot
-from aiomax2.filters import Command, CommandObject
+from aiomax2.filters import CommandObject
 from aiomax2.fsm import FSMContext
 
 
-@router.message(Command("start"))
-async def start(
+@router.message(Command("reset"))
+async def reset(
     message: Message,
     bot: Bot,
     state: FSMContext,
     command: CommandObject,
 ) -> None:
     await state.clear()
-    await message.answer(f"args={command.args!r}, bot_id={bot.id}")
+    await message.answer(f"Сброшено: {command.args or 'всё'}")
 ```
 
-Полный список и правила разрешения аргументов:
-[Dependency Injection](dependency-injection.md).
+Что ещё доступно и как добавить своё, описано в разделе
+[Middleware и зависимости](middleware.md#context).
 
-## Следующие шаги
+## Роутеры
 
-- [Все события и observers](events.md)
-- [Filters: быстрый старт](filters.md)
-- [Command](commands.md)
-- [Magic Filter `F`](magic-filter.md)
-- [Message API](reference/message.md)
-- [Router и вложенные routers](router.md)
+Роутер объединяет обработчики одной части бота. `Dispatcher` — это корневой
+роутер, к нему подключают остальные:
+
+```python
+from aiomax2 import Dispatcher
+
+admin = Router(name="admin")
+shop = Router(name="shop")
+
+dp = Dispatcher()
+dp.include_routers(admin, shop)
+```
+
+Сначала проверяются обработчики самого роутера, затем вложенные роутеры в
+порядке подключения. Роутер можно подключить только один раз, повторная попытка
+вызовет `RouterError`.
+
+Общее условие можно задать сразу для всех обработчиков роутера:
+
+```python
+ADMINS = {100, 200}
+
+admin.message.filter(F.user_id.in_(ADMINS))
+
+
+@admin.message(Command("stats"))
+async def stats(message: Message) -> None:
+    await message.answer("Только для администраторов")
+```
+
+Такой фильтр относится к одному типу событий. Для кнопок добавьте отдельный
+`admin.callback_query.filter(...)`. На вложенные роутеры он не
+распространяется.
+
+## Ошибки в обработчике
+
+Исключение не останавливает бота. При Long Polling оно попадает в лог. При
+Webhook MAX получает ответ 500 и позже присылает событие ещё раз. Как
+обрабатывать ошибки централизованно, показано на странице
+[Ошибки и лимиты](errors.md#middleware).

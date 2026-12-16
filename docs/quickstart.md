@@ -1,9 +1,16 @@
-# Быстрый старт
+# Первый бот
 
-Создайте `bot.py`:
+Соберём бота, который здоровается, отвечает на команды и показывает кнопки.
+Предполагается, что вы уже [установили aiomax2](installation.md) и сохранили
+токен в `MAX_BOT_TOKEN`.
+
+## 1. Бот, который отвечает
+
+Создайте файл `bot.py`:
 
 ```python
 import asyncio
+import logging
 import os
 
 from aiomax2 import Bot, Dispatcher, Router
@@ -15,88 +22,103 @@ router = Router()
 
 @router.message(Command("start"))
 async def start(message: Message) -> None:
-    await message.answer("Привет!")
+    await message.answer("Привет! Напишите мне что-нибудь.")
+
+
+@router.message()
+async def echo(message: Message) -> None:
+    if message.text:
+        await message.answer(f"Вы написали: {message.text}")
 
 
 async def main() -> None:
-    bot = Bot(os.environ["MAX_BOT_TOKEN"])
+    logging.basicConfig(level=logging.INFO)
 
+    bot = Bot(os.environ["MAX_BOT_TOKEN"])
     dp = Dispatcher()
     dp.include_router(router)
-
-    try:
-        await dp.start_polling(bot)
-    finally:
-        await dp.close()
+    await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-Запустите:
+Запустите его командой `python bot.py` и напишите боту `/start`. Чтобы
+остановить бота, нажмите `Ctrl+C`.
 
-```bash
-python bot.py
-```
+Из чего состоит программа:
 
-## Что здесь происходит
+- **`Bot`** отправляет запросы в MAX.
+- **`Dispatcher`** получает события и передаёт их роутерам.
+- **`Router`** хранит обработчики — функции, которые отвечают на события.
+- **`Command("start")`** — фильтр. Обработчик сработает, только если фильтр
+  пропустил событие.
 
-`Bot` хранит токен, управляет HTTP transport и предоставляет методы MAX API.
-Обычно на всё приложение создаётся один объект `Bot`.
+!!! tip "Порядок важен"
 
-`Dispatcher` получает raw updates, превращает их в типизированные объекты,
-создаёт context/FSM и запускает цепочку роутеров.
+    Срабатывает первый подходящий обработчик. `echo` принимает любые сообщения,
+    поэтому стоит последним: выше него он перехватил бы и `/start`.
 
-`Router` хранит handlers для выбранной функциональной области. Большой бот
-может иметь отдельные роутеры для пользователей, администраторов и заказов.
+## 2. Приветствие при запуске
 
-`Command("start")` — фильтр. Он принимает `/start` и `/start 123`; во втором
-случае аргумент `123` доступен через `CommandObject.args`.
-
-`Message` — модель сообщения MAX. `message.answer()` выбирает `chat_id` или
-`user_id`, отправляет сообщение через связанный `Bot` и применяет rate limits.
-
-Пример использует Long Polling, чтобы локальный запуск не требовал публичного
-HTTPS endpoint. В production перейдите на [Webhook](webhook.md).
-
-## Inline-клавиатура
+Когда человек впервые открывает бота и нажимает кнопку запуска, MAX присылает
+событие `bot_started`, а не сообщение `/start`. Добавьте для него отдельный
+обработчик:
 
 ```python
-from aiomax2.types import Message
-from aiomax2.utils.keyboard import InlineKeyboardBuilder
+from aiomax2.types import BotStartedUpdate
 
 
-async def send_keyboard(message: Message) -> None:
-    builder = InlineKeyboardBuilder()
-    builder.button(text="Подтвердить", callback_data="confirm")
-    builder.button(text="Отменить", callback_data="cancel")
-    builder.adjust(2)
-
-    await message.answer("Выберите действие", reply_markup=builder.as_markup())
+@router.bot_started()
+async def greet(event: BotStartedUpdate, bot: Bot) -> None:
+    await bot.send_message(
+        f"Здравствуйте, {event.user.first_name}!",
+        user_id=event.user.user_id,
+    )
 ```
 
-`reply_markup` — удобный слой над настоящим inline-keyboard attachment MAX.
-Подробности и все семь типов кнопок: [Inline-клавиатуры](keyboards.md).
+Аргумент `bot` фреймворк подставит сам. Так же можно получить
+[другие объекты](middleware.md#context).
 
-## Одна кодовая база для двух режимов
+## 3. Кнопки
 
-Выбирать режим можно через deployment configuration, не создавая отдельный
-`Bot`/`Dispatcher`/`Router` stack:
+Отправим клавиатуру и обработаем нажатие. Поставьте этот код выше `echo`:
 
-```bash
-MAX_MODE=polling python examples/modes.py
+```python
+from aiomax2 import F
+from aiomax2.types import CallbackQuery
+from aiomax2.utils import InlineKeyboardBuilder
+
+
+@router.message(Command("order"))
+async def order(message: Message) -> None:
+    keyboard = InlineKeyboardBuilder()
+    keyboard.callback(text="Подтвердить", payload="order:yes")
+    keyboard.callback(text="Отменить", payload="order:no")
+    keyboard.adjust(2)
+
+    await message.answer("Оформить заказ?", reply_markup=keyboard.as_markup())
+
+
+@router.callback_query(F.payload == "order:yes")
+async def order_confirmed(callback: CallbackQuery) -> None:
+    await callback.answer(text="Заказ оформлен", attachments=[])
+
+
+@router.callback_query(F.payload == "order:no")
+async def order_cancelled(callback: CallbackQuery) -> None:
+    await callback.answer(text="Заказ отменён", attachments=[])
 ```
 
-```bash
-MAX_MODE=webhook uvicorn examples.modes:app --host 127.0.0.1 --port 8000
-```
+`callback.answer(text=...)` меняет сообщение с кнопками, а `attachments=[]`
+убирает клавиатуру, чтобы её не нажали второй раз.
 
-Готовый application pattern находится в `examples/modes.py`. Он использует
-существующие `start_polling()` и `webhook_router()` и намеренно не запускает
-Polling и Webhook одновременно. Переключение переменной не удаляет уже
-зарегистрированную на стороне MAX Webhook-подписку: перед переходом на Polling
-удалите её отдельным setup-командой через `bot.unsubscribe(webhook_url)`.
+## Что дальше
 
-Дальше: [Handlers](handlers.md), [Filters](filters.md),
-[структура приложения](application-structure.md) и [шпаргалка](recipes.md).
+- [Обработчики и роутеры](handlers.md) — как события находят свой обработчик.
+- [Фильтры](filters.md) — команды с аргументами и условия `F`.
+- [FSM](fsm.md) — диалог из нескольких шагов.
+- [Структура проекта](application-structure.md) — как разбить бота на файлы.
+- [Webhook](webhook.md) — запуск на сервере. Long Polling из этого примера
+  подходит только для разработки.

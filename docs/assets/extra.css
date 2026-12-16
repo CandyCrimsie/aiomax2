@@ -1,0 +1,4 @@
+/* Длинные имена в таблицах не должны переноситься посередине слова. */
+.md-typeset table:not([class]) td:first-child code {
+  white-space: nowrap;
+}

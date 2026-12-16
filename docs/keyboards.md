@@ -1,174 +1,133 @@
-# Inline-клавиатуры
+# Кнопки и callback
 
-MAX передаёт inline-клавиатуру как attachment сообщения. `aiomax2` сохраняет
-эту wire-модель и добавляет короткий builder API.
-
-## Быстрый старт
+Клавиатура в MAX прикрепляется к сообщению. Собрать её проще всего через
+`InlineKeyboardBuilder`:
 
 ```python
-from aiomax2.types import Message
-from aiomax2.utils.keyboard import InlineKeyboardBuilder
+from aiomax2 import F, Router
+from aiomax2.filters import Command
+from aiomax2.types import CallbackQuery, Message
+from aiomax2.utils import InlineKeyboardBuilder
+
+router = Router()
 
 
-async def send_keyboard(message: Message) -> None:
-    builder = InlineKeyboardBuilder()
-    builder.button(text="Подтвердить", callback_data="confirm")
-    builder.button(text="Отменить", callback_data="cancel")
-    builder.adjust(2)
+@router.message(Command("buy"))
+async def buy(message: Message) -> None:
+    keyboard = InlineKeyboardBuilder()
+    keyboard.callback(text="Чай", payload="buy:tea")
+    keyboard.callback(text="Кофе", payload="buy:coffee")
+    keyboard.link(text="Каталог", url="https://example.com")
+    keyboard.adjust(2, 1)
 
-    await message.answer(
-        "Выберите действие",
-        reply_markup=builder.as_markup(),
-    )
+    await message.answer("Что закажете?", reply_markup=keyboard.as_markup())
 ```
 
-`callback_data` — только удобный alias aiomax2. На wire он становится полем
-MAX `payload`; поле `callback_data` в API не отправляется.
+`adjust(2, 1)` раскладывает кнопки по рядам: две в первом, одна во втором.
 
-`reply_markup` также является только Python convenience: библиотека добавляет
-`InlineKeyboardAttachmentRequest` в `attachments`. Это работает в
-`Bot.send_message()`, `Message.answer()`, `Message.reply()`,
-`Bot.edit_message()`, `Message.edit_text()` и при изменении сообщения через
-callback answer. Если `attachments` уже содержит `inline_keyboard`, передача
-`reply_markup` вызывает `ValidationError`, чтобы не создать две клавиатуры
-неявно.
+## Обработать нажатие
 
-При редактировании `reply_markup=None` означает «новая клавиатура не передана»
-и не удаляет уже существующую inline-клавиатуру. Согласно семантике MAX
-`PUT /messages`, отсутствие/`null` в `attachments` оставляет вложения без
-изменений, а пустой список удаляет **все** вложения:
+Нажатие кнопки `callback` приходит в `router.callback_query`. Значение
+`payload` то же, что вы задали при создании:
 
 ```python
-async def remove_all_attachments(message: Message) -> None:
-    await message.edit_text("Новый текст", attachments=[])
+@router.callback_query(F.action == "buy")
+async def bought(callback: CallbackQuery) -> None:
+    await callback.answer(text=f"Заказано: {callback.param}", attachments=[])
 ```
 
-!!! warning
-    `attachments=[]` удалит не только клавиатуру, но также изображения, файлы
-    и любые другие attachments сообщения. Отдельный `remove_reply_markup`
-    пока не добавлен: безопасное сохранение остальных вложений потребовало бы
-    GET/merge workflow и отдельного design pass.
+Для `payload` вида `действие:значение` есть готовые поля: у `buy:tea` в
+`callback.action` будет `buy`, а в `callback.param` — `tea`.
 
-MAX также ограничивает сочетания вложений. `NewMessageBody` локально проверяет
-один sticker или audio как единственное вложение, один file/contact с
-необязательной inline-клавиатурой и не более 12 image/video/keyboard
-attachments. Для contact клавиатура может содержать только одну кнопку.
-Неизвестные будущие attachment types в raw dict остаются forward-compatible и
-не блокируются этими правилами.
+| Поле | Значение |
+|---|---|
+| `payload` | Данные кнопки |
+| `user` | Кто нажал |
+| `message` | Сообщение с кнопкой. Может быть `None`, если его уже удалили |
 
-## Типы кнопок MAX
+## Ответить на нажатие
+
+`callback.answer()` меняет сообщение с кнопкой, показывает уведомление или
+делает и то и другое:
 
 ```python
-builder = InlineKeyboardBuilder()
-builder.callback(text="Подтвердить", payload="confirm")
-builder.link(text="Документация", url="https://dev.max.ru")
-builder.message(text="/help")
-builder.clipboard(text="Скопировать", payload="ABC-123")
-builder.request_contact(text="Поделиться контактом")
-builder.request_geo_location(text="Отправить геопозицию", quick=False)
-builder.open_app(
-    text="Открыть приложение",
-    web_app="your-web-app-id",
-    payload="start-screen",
-)
+@router.callback_query(F.payload == "like")
+async def like(callback: CallbackQuery) -> None:
+    await callback.answer(text="Спасибо за оценку!", notification="Учтено")
 ```
 
-Builder поддерживает все актуальные типы кнопок MAX: `callback`, `link`,
-`request_contact`, `request_geo_location`, `open_app`, `message` и
-`clipboard`. Telegram Reply Keyboard, `ReplyKeyboardRemove` и `ForceReply` в
-MAX API отсутствуют и не эмулируются.
+Клавиатура при этом остаётся на месте. Чтобы её убрать, передайте
+`attachments=[]`. Вместе с ней удалятся и остальные вложения.
 
-## Компоновка
+!!! note "Уведомление без текста"
 
-- `add(*buttons)` добавляет готовые typed-кнопки и заполняет текущий ряд;
-- `row(*buttons, width=...)` начинает новые ряды;
-- `adjust(*sizes, repeat=False)` перекладывает все кнопки по размерам рядов;
-- `attach(other)` присоединяет строки другого builder;
-- `as_markup()` возвращает `InlineKeyboardAttachmentRequest`;
-- `from_markup(markup)` создаёт builder из low-level attachment.
+    При проверке на реальном MAX ответ с одним `notification` принимался
+    сервером, но на экране мог не появиться. Если сообщение важно, меняйте
+    `text`.
 
-## Low-level API
-
-Исходные модели остаются доступны без builder:
+Чтобы отправить новое сообщение, а не менять старое, используйте
+`callback.message`:
 
 ```python
-from aiomax2.types import (
-    CallbackButton,
-    InlineKeyboardAttachmentRequest,
-    Keyboard,
-)
-
-keyboard = InlineKeyboardAttachmentRequest(
-    payload=Keyboard(buttons=[[CallbackButton(text="Да", payload="yes")]])
-)
-
-
-async def send_low_level_keyboard(message: Message) -> None:
-    await message.answer("Выберите", attachments=[keyboard])
+@router.callback_query(F.payload == "more")
+async def more(callback: CallbackQuery) -> None:
+    if callback.message is not None:
+        await callback.message.answer("Подробности…")
 ```
 
-## Ограничения
+## Виды кнопок
 
-Локальная Pydantic-валидация применяет ограничения актуальной документации и
-OpenAPI MAX:
+| Метод | Что происходит при нажатии |
+|---|---|
+| `callback(text=, payload=)` | Бот получает событие |
+| `link(text=, url=)` | Открывается ссылка |
+| `message(text=)` | Пользователь отправляет боту этот текст |
+| `clipboard(text=, payload=)` | `payload` копируется в буфер обмена |
+| `request_contact(text=)` | Пользователь делится своим контактом |
+| `request_geo_location(text=, quick=)` | Пользователь отправляет геопозицию. `quick=True` — без подтверждения |
+| `open_app(text=, web_app=, payload=)` | Открывается [мини-приложение](web-apps.md). `web_app` — имя бота, к которому оно подключено |
 
-- до 30 рядов и до 210 кнопок всего;
-- до 7 обычных кнопок в ряду;
-- до 3 кнопок в ряду, содержащем `link`, `open_app`,
-  `request_geo_location` или `request_contact` — это консервативная
-  интерпретация формулировки MAX «до 3, если это кнопки типа ...», поскольку
-  mixed-row semantics отдельно не уточнена;
-- текст кнопки — от 1 до 128 символов;
-- callback payload — до 1024 символов;
-- link URL — до 2048 символов;
-- clipboard payload — до 1024 символов;
-- open_app payload — до 512 символов; латинские буквы, цифры, `_` и `-`
-  (`^[A-Za-z0-9_-]*$`). Пустая строка допустима текущим pattern.
+Контакт и геопозиция приходят обычным сообщением с вложением. Пример
+обработки есть в [рецептах](recipes.md#contact).
 
-## Callback answer
+## Разложить по рядам
 
 ```python
-@router.callback_query(F.payload == "confirm")
-async def confirm(callback: CallbackQuery) -> None:
-    await callback.answer(
-        notification="Подтверждено",
-        text="Готово",
-    )
+from collections.abc import Sequence
+
+from aiomax2.types import InlineKeyboardAttachmentRequest
 
 
-@router.callback_query(F.payload == "cancel")
-async def cancel(callback: CallbackQuery) -> None:
-    await callback.answer(notification="Отменено")
+def numbers(values: Sequence[int]) -> InlineKeyboardAttachmentRequest:
+    keyboard = InlineKeyboardBuilder()
+    for value in values:
+        keyboard.callback(text=str(value), payload=f"number:{value}")
+    return keyboard.adjust(3).as_markup()
 ```
 
-aiomax2 сериализует notification-only как
-`{"notification": "Отменено"}` — без `message: null` и без пустого message
-object, согласно текущему MAX API/OpenAPI-контракту. Фактическое отображение
-уведомления зависит от поведения MAX server/client и требует live verification.
-Пустой `answer()` сейчас не запрещён локально, потому что OpenAPI не делает ни
-одно из двух полей обязательным; практического эффекта от такого запроса
-ожидать не следует.
+| Метод | Что делает |
+|---|---|
+| `adjust(3)` | По три кнопки в каждом ряду |
+| `adjust(1, 2)` | Одна, затем по две |
+| `adjust(1, 2, repeat=True)` | Чередует ряды из одной и двух |
+| `row(*buttons)` | Добавляет отдельный ряд |
+| `attach(other)` | Присоединяет ряды другой клавиатуры |
 
-Обычный `answer_callback()` сохраняет совместимый результат `bool`. Для
-диагностики ответа `{"success": false, "message": "..."}` используйте
-`answer_callback_result()`:
+## Ограничения MAX
 
-```python
-from aiomax2 import Bot
-from aiomax2.types import CallbackQuery
+- до 30 рядов и 210 кнопок в клавиатуре;
+- до 7 кнопок в ряду;
+- до 3 кнопок в ряду, если в нём есть `link`, `open_app`, `request_contact`
+  или `request_geo_location`;
+- текст кнопки — до 128 символов;
+- `payload` — до 1024 символов, у `open_app` — до 512 латинских букв, цифр,
+  `_` и `-`;
+- ссылка — до 2048 символов.
 
+Библиотека проверяет это до отправки и сообщает об ошибке сразу.
 
-async def inspect_callback_result(bot: Bot, callback: CallbackQuery) -> None:
-    result = await bot.answer_callback_result(
-        callback.callback_id,
-        notification="Готово",
-    )
-    if not result.success:
-        print(result.message)
-```
+Если переслать сообщение с кнопками в другой чат, кнопок там не будет. Обычной
+клавиатуры под полем ввода, как Reply Keyboard в Telegram, в MAX нет.
 
-См. [официальное руководство по клавиатурам](https://dev.max.ru/docs-api/use-cases/sending-messages/keyboard)
-и [`POST /answers`](https://dev.max.ru/docs-api/methods/POST/answers).
-
-Полные signatures builder и модели кнопок:
-[Keyboards API Reference](reference/keyboards.md).
+Готовые модели кнопок описаны в
+[справочнике](reference/keyboards.md).

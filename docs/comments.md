@@ -1,87 +1,49 @@
 # Комментарии
 
-Comment API работает с комментарием к сообщению/посту, идентифицированному
+Бот может читать и писать комментарии к постам в каналах. Пост указывают по
 `message_id`.
 
-## Создать комментарий
-
 ```python
-from aiomax2 import Bot, TextFormat
+from aiomax2 import Bot
 
 
-async def create_comment(bot: Bot, message_id: str) -> None:
-    comment = await bot.send_comment(
-        message_id,
-        "**Новый комментарий**",
-        format=TextFormat.MARKDOWN,
-    )
+async def comments(bot: Bot, post_id: str) -> None:
+    comment = await bot.send_comment(post_id, "Спасибо за вопросы!")
+    comment_id = comment.body.mid
 
-    print(comment.body.mid, comment.body.text)
+    await bot.edit_comment(post_id, comment_id, text="Спасибо за ваши вопросы!")
+
+    for item in await bot.get_comments(post_id, count=50):
+        print(item.body.text)
+
+    await bot.delete_comment(post_id, comment_id)
 ```
 
-`send_comment()` возвращает `CommentMessage`. В актуальном MAX
-`NewCommentBody` не содержит attachments и `notify`; compatibility-аргумент
-`notify` устарел, игнорируется и не попадает в wire JSON.
+Вложения, клавиатуру, ссылки и упоминания в комментариях MAX не поддерживает.
+Остальная [разметка](formatting.md) работает.
 
-## Получить комментарии
-
-```python
-async def read_comments(bot: Bot, message_id: str, comment_id: str) -> None:
-    comments = await bot.get_comments(
-        message_id,
-        count=50,
-    )
-
-    selected = await bot.get_comments(
-        message_id,
-        comment_ids=["comment.1", "comment.2"],
-    )
-
-    comment = await bot.get_comment(message_id, comment_id)
-    print(comments, selected, comment)
-```
-
-## Изменить и удалить
+## Новые комментарии
 
 ```python
-async def update_comment(bot: Bot, message_id: str, comment_id: str) -> None:
-    await bot.edit_comment(
-        message_id,
-        comment_id,
-        text="Исправленный текст",
-    )
-
-    await bot.delete_comment(message_id, comment_id)
-```
-
-## Comment update events
-
-MAX update contract использует обычный `Message` для создания и изменения
-комментария:
-
-```python
+from aiomax2 import Router
 from aiomax2.types import CommentRemovedUpdate, Message
+
+router = Router()
 
 
 @router.comment_created()
-async def created(message: Message) -> None:
-    print(message.message_id, message.text)
-
-
-@router.comment_edited()
-async def edited(message: Message) -> None:
-    print(message.message_id, message.text)
+async def created(message: Message, bot: Bot) -> None:
+    post_id = message.recipient.post_id
+    if post_id is not None:
+        await bot.send_comment(post_id, "Спасибо за комментарий!")
 
 
 @router.comment_removed()
-async def removed(update: CommentRemovedUpdate) -> None:
-    print(update.message_id, update.post_id)
+async def removed(event: CommentRemovedUpdate) -> None:
+    print("Удалён комментарий", event.message_id, "к посту", event.post_id)
 ```
 
-Не смешивайте event object `Message` с `CommentMessage`, возвращаемым
-low-level comment methods. Полная карта событий: [Все события](events.md).
+!!! warning "Отвечайте через `send_comment()`"
 
-Сигнатуры методов: [Bot Reference](reference/bot.md). Форматирование
-комментариев имеет ограничения MAX, описанные на странице
-[Форматирование](formatting.md).
-
+    Обработчик получает обычный `Message`, но `message.answer()` отправит
+    сообщение в сам канал, а не комментарий к посту.

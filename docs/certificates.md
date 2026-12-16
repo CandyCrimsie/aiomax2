@@ -1,399 +1,132 @@
-# TLS и сертификаты Минцифры
+# Сертификаты
 
-MAX Bot API доступен через:
-
-```text
-https://platform-api2.max.ru
-```
-
-Для проверки TLS-цепочки этого домена среда, в которой работает бот, должна
-доверять сертификатам Национального удостоверяющего центра Минцифры России.
-
-Для этого **не требуется выпускать собственный сертификат**.
-
-Используются уже выпущенные CA-сертификаты:
-
-- `Russian Trusted Root CA` — корневой сертификат;
-- `Russian Trusted Sub CA` — выпускающий сертификат.
-
-Официальная страница распространения сертификатов:
-
-https://www.gosuslugi.ru/crt
-
-Прямые ссылки на PEM-файлы:
+Сервер MAX `platform-api2.max.ru` использует сертификат Минцифры. Многие
+системы ему не доверяют, и первый же запрос завершается ошибкой:
 
 ```text
-https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt
-https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt
-```
-
-По умолчанию `aiomax2` использует безопасный TLS-режим:
-
-```python
-bot = Bot(token)
-```
-
-Проверяются:
-
-- цепочка сертификата;
-- доверенный удостоверяющий центр;
-- hostname сервера.
-
-Если необходимая CA-цепочка отсутствует в trust store, Python обычно вернёт
-ошибку:
-
-```text
-ssl.SSLCertVerificationError:
 certificate verify failed: unable to get local issuer certificate
 ```
 
-Есть три варианта настройки.
+Чтобы её исправить, нужны два готовых сертификата с
+[Госуслуг](https://www.gosuslugi.ru/crt): корневой и выпускающий. Создавать
+собственный сертификат не требуется.
 
----
+Есть два способа:
 
-## Способ 1: установить сертификаты в систему
+- **[Файл для одного бота](#ca-file)** не меняет настройки системы. Подходит
+  для большинства случаев.
+- **[Установка в систему](#system)** удобна на сервере, где с MAX работает
+  несколько программ.
 
-Это рекомендуемый вариант для серверов и рабочих станций, на которых MAX API
-используется постоянно.
+## Файл для одного бота { #ca-file }
 
-После установки сертификатов в системное trust store дополнительная
-конфигурация `aiomax2` не требуется:
+Скачайте сертификаты и объедините их в один файл:
 
-```python
-import os
+=== "Linux и macOS"
 
-from aiomax2 import Bot
+    ```bash
+    curl -O https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt
+    curl -O https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt
+    cat russian_trusted_root_ca_pem.crt russian_trusted_sub_ca_pem.crt > max_ca.pem
+    ```
 
-bot = Bot(os.environ["MAX_BOT_TOKEN"])
-```
+=== "Windows PowerShell"
 
-### Debian / Ubuntu
+    ```powershell
+    curl.exe -O https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt
+    curl.exe -O https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt
+    Get-Content russian_trusted_root_ca_pem.crt, russian_trusted_sub_ca_pem.crt |
+        Set-Content -Encoding ascii max_ca.pem
+    ```
 
-Скачайте оба сертификата:
-
-```bash
-cd /usr/local/share/ca-certificates
-
-sudo curl -O \
-  https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt
-
-sudo curl -O \
-  https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt
-```
-
-Обновите системное хранилище:
-
-```bash
-sudo update-ca-certificates
-```
-
-После этого приложение можно запускать без `ca_file`:
-
-```python
-bot = Bot(token)
-```
-
-Проверить используемые Python пути сертификатов можно командой:
-
-```bash
-python -c "import ssl; print(ssl.get_default_verify_paths())"
-```
-
-Практическая проверка:
-
-```python
-import asyncio
-import os
-
-from aiomax2 import Bot
-
-
-async def main() -> None:
-    bot = Bot(os.environ["MAX_BOT_TOKEN"])
-
-    try:
-        me = await bot.get_my_info()
-        print(me)
-    finally:
-        await bot.close()
-
-
-asyncio.run(main())
-```
-
-Если запрос выполняется без `CERTIFICATE_VERIFY_FAILED`, TLS trust настроен
-корректно.
-
-### Windows
-
-Сертификаты можно установить через системное хранилище сертификатов Windows.
-
-Корневой сертификат:
-
-```text
-russian_trusted_root_ca_pem.crt
-```
-
-должен быть добавлен в:
-
-```text
-Trusted Root Certification Authorities
-```
-
-Выпускающий сертификат:
-
-```text
-russian_trusted_sub_ca_pem.crt
-```
-
-должен быть добавлен в:
-
-```text
-Intermediate Certification Authorities
-```
-
-После этого обычной конфигурации достаточно:
-
-```python
-bot = Bot(token)
-```
-
-> Устанавливайте CA-сертификаты только из доверенного официального источника.
-> Добавление корневого CA в системное хранилище распространяет доверие к нему
-> на другие приложения системы.
-
----
-
-## Способ 2: использовать отдельный CA bundle
-
-Если изменять системное trust store нежелательно, сертификаты можно использовать
-только внутри конкретного приложения `aiomax2`.
-
-Скачайте оба PEM-файла:
-
-```bash
-curl -O \
-  https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt
-
-curl -O \
-  https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt
-```
-
-Объедините их в один PEM bundle:
-
-```bash
-cat \
-  russian_trusted_root_ca_pem.crt \
-  russian_trusted_sub_ca_pem.crt \
-  > russian_trusted_ca.pem
-```
-
-Полученный файл содержит два сертификата подряд:
-
-```text
------BEGIN CERTIFICATE-----
-...
------END CERTIFICATE-----
-
------BEGIN CERTIFICATE-----
-...
------END CERTIFICATE-----
-```
-
-Это не новый сертификат и не новая цепочка, выпущенная пользователем.
-`russian_trusted_ca.pem` — только удобный bundle из существующих CA.
-
-Передайте его в `Bot`:
+Укажите файл при создании бота:
 
 ```python
 import os
 
 from aiomax2 import Bot
 
-bot = Bot(
-    os.environ["MAX_BOT_TOKEN"],
-    ca_file="/path/to/russian_trusted_ca.pem",
-)
+
+def create_bot() -> Bot:
+    return Bot(os.environ["MAX_BOT_TOKEN"], ca_file="max_ca.pem")
 ```
 
-`aiomax2` создаёт стандартный проверяющий `SSLContext` и дополнительно загружает
-сертификаты из `ca_file`.
+Сертификаты из файла добавляются к системным, а не заменяют их.
 
-Системные доверенные CA при этом сохраняются.
+## Установка в систему { #system }
 
-Этот способ удобен:
+=== "Debian и Ubuntu"
 
-- в виртуальных окружениях;
-- Docker-контейнерах;
-- на системах без административного доступа;
-- если CA требуется только одному приложению.
+    ```bash
+    cd /usr/local/share/ca-certificates
+    sudo curl -O https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt
+    sudo curl -O https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt
+    sudo update-ca-certificates
+    ```
 
-Также можно самостоятельно создать безопасный `SSLContext`:
+=== "Docker"
+
+    ```dockerfile
+    FROM python:3.12-slim
+
+    ADD https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt \
+        https://gu-st.ru/content/lending/russian_trusted_sub_ca_pem.crt \
+        /usr/local/share/ca-certificates/
+    RUN update-ca-certificates
+    ```
+
+=== "Windows"
+
+    Откройте каждый скачанный файл и нажмите **Установить сертификат**:
+
+    - `russian_trusted_root_ca_pem.crt` — в хранилище «Доверенные корневые
+      центры сертификации»;
+    - `russian_trusted_sub_ca_pem.crt` — в «Промежуточные центры
+      сертификации».
+
+После этого бот работает без дополнительных параметров: `Bot(token)`.
+
+!!! note "macOS"
+
+    Python с сайта python.org не читает системную «Связку ключей», поэтому на
+    macOS надёжнее передать `ca_file`.
+
+Корневой сертификат, установленный в систему, действует для всех её программ.
+Если это нежелательно, используйте файл для одного бота.
+
+## Собственный SSLContext
+
+Если вам нужен полный контроль, передайте готовый контекст вместо `ca_file`:
 
 ```python
+import os
 import ssl
 
 from aiomax2 import Bot
 
-context = ssl.create_default_context()
-context.load_verify_locations(
-    cafile="/path/to/russian_trusted_ca.pem",
-)
 
-bot = Bot(
-    token,
-    ssl_context=context,
-)
+def create_bot_with_context() -> Bot:
+    context = ssl.create_default_context(cafile="max_ca.pem")
+    return Bot(os.environ["MAX_BOT_TOKEN"], ssl_context=context)
 ```
 
-Пользовательский `SSLContext` должен сохранять:
+В отличие от `ca_file`, такой вызов `create_default_context()` доверяет только
+сертификатам из файла. Контекст с отключённой проверкой библиотека не примет.
 
-```text
-check_hostname = True
-verify_mode = ssl.CERT_REQUIRED
-```
+## Отключение проверки
 
-Небезопасный custom `SSLContext` библиотека отклоняет.
+`Bot(token, verify_ssl=False)` отключает проверку сертификатов для запросов к
+API и загрузки файлов. При создании бота появится предупреждение
+`InsecureTLSWarning`.
 
----
+!!! danger "Только для диагностики"
 
-## Способ 3: отключить проверку сертификата
+    Без проверки нельзя убедиться, что на другом конце именно MAX. Тот, кто
+    вмешается в соединение, сможет прочитать токен, сообщения и файлы. Не
+    используйте этот режим на рабочем боте.
 
-Для диагностики можно явно отключить TLS certificate verification:
+## Сертификат для Webhook
 
-```python
-import os
-
-from aiomax2 import Bot
-
-bot = Bot(
-    os.environ["MAX_BOT_TOKEN"],
-    verify_ssl=False,
-)
-```
-
-!!! danger "Не используйте этот режим в production"
-    `verify_ssl=False` отключает проверку цепочки сертификата и hostname.
-
-    HTTPS-соединение при этом может оставаться зашифрованным, но приложение
-    больше не подтверждает, что подключилось именно к настоящему серверу MAX.
-
-    Злоумышленник, способный выполнить MITM-атаку на сетевом пути, потенциально
-    сможет перехватывать или изменять:
-
-    - bot token;
-    - сообщения;
-    - callback data;
-    - metadata;
-    - загружаемые файлы;
-    - ответы MAX API.
-
-При использовании этого режима `aiomax2` выдаёт:
-
-```text
-InsecureTLSWarning
-```
-
-Небезопасный режим применяется ко всем исходящим HTTPS-соединениям данного
-`Bot`/`AiohttpSession`, включая:
-
-```text
-platform-api2.max.ru
-```
-
-и внешние upload URL.
-
-`aiomax2` не использует `ssl=False` в отдельных aiohttp requests. Вместо этого
-создаётся отдельный `SSLContext`:
-
-```text
-check_hostname = False
-verify_mode = ssl.CERT_NONE
-```
-
-Запрещены неоднозначные комбинации:
-
-```python
-Bot(token, verify_ssl=False, ca_file="...")
-Bot(token, verify_ssl=False, ssl_context=context)
-Bot(token, ca_file="...", ssl_context=context)
-```
-
-Они завершаются `ValueError`.
-
-Используйте `verify_ssl=False` только для диагностики или временного
-troubleshooting.
-
-Для нормальной эксплуатации рекомендуется способ 1 или способ 2.
-
----
-
-## Что выбрать
-
-Для обычного сервера:
-
-```text
-системный trust store
-        ↓
-Bot(token)
-```
-
-Для изолированного приложения или контейнера:
-
-```text
-CA bundle
-        ↓
-Bot(token, ca_file="...")
-```
-
-Только для диагностики:
-
-```text
-verify_ssl=False
-```
-
----
-
-## Исходящий TLS и Webhook TLS
-
-Настройки `ca_file`, `ssl_context` и `verify_ssl` относятся только к
-**исходящим соединениям** `aiomax2`.
-
-При Long Polling:
-
-```text
-bot
-  -> HTTPS
-  -> platform-api2.max.ru/updates
-```
-
-При Webhook входящие запросы идут в противоположном направлении:
-
-```text
-MAX
-  -> HTTPS
-  -> https://bot.example.ru/webhook
-  -> reverse proxy
-  -> aiomax2
-```
-
-При этом бот всё равно выполняет исходящие запросы:
-
-```text
-subscribe
-send_message
-callback answers
-uploads
-другие методы MAX API
-```
-
-Именно для них используются TLS-настройки `Bot`.
-
-`verify_ssl=False` не ослабляет требования к публичному Webhook endpoint.
-
-Webhook по-прежнему должен иметь корректный публичный HTTPS-сертификат,
-которому доверяет MAX. Например, сертификат, автоматически полученный Caddy
-или другим reverse proxy у публичного удостоверяющего центра.
-
-Self-signed сертификат Webhook не становится допустимым из-за
-`verify_ssl=False`.
+Всё описанное выше касается запросов **от бота к MAX**. Адресу, на который MAX
+присылает события, нужен свой публичный сертификат, и `verify_ssl` на него не
+влияет. Подробности — в разделе [Webhook](webhook.md#https).

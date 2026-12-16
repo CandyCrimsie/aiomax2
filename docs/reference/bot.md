@@ -1,11 +1,7 @@
-# `Bot` API Reference
+# Методы Bot
 
-`Bot` — асинхронный high-level клиент MAX API. Для первого запуска смотрите
-[Первый бот](../quickstart.md), для прикладной работы —
-[Сообщения](../messages.md), [Uploads](../uploads.md) и
-[Чаты](../chats.md).
-
-## Создание и lifecycle
+`Bot` — клиент MAX API. Таблицы помогают найти нужный метод, а полные сигнатуры
+[собраны ниже](#signatures).
 
 ```python
 import os
@@ -13,152 +9,111 @@ import os
 from aiomax2 import Bot
 
 
-async def inspect_bot() -> None:
-    bot = Bot(os.environ["MAX_BOT_TOKEN"])
-    try:
-        me = await bot.get_my_info()
-        print(me)
-    finally:
-        await bot.close()
+async def main() -> None:
+    async with Bot(os.environ["MAX_BOT_TOKEN"]) as bot:
+        print(await bot.get_my_info())
 ```
 
-Основные параметры конструктора:
+Без `async with` закройте соединения сами: `await bot.close()`. При Long
+Polling это делает `Dispatcher`.
 
-| Параметр | Назначение |
-|---|---|
-| `token` | MAX bot token |
-| `timeout` | Общий timeout HTTP request |
-| `max_retries` | Retry budget transport для безопасных случаев |
-| `rate_limit` | Process-local глобальный limiter |
-| `ca_file` | Дополнительный CA bundle поверх системного trust store |
-| `ssl_context` | Пользовательский проверяющий `SSLContext` |
-| `verify_ssl` | `False` — явный небезопасный diagnostic mode |
-| `session` | Пользовательская `aiohttp.ClientSession` |
-| `attachment_retries` | Число retries для `attachment.not.ready` |
+## Параметры
 
-TLS-настройки подробно описаны в [руководстве по сертификатам](../certificates.md).
-
-## Bot information
-
-| Метод | Основные параметры | Возвращает | Назначение |
-|---|---|---|---|
-| `get_my_info()` | — | `BotInfo` | Информация о боте; заполняет `bot.id` |
-| `edit_my_commands(commands)` | sequence или `None` | `list[BotCommand] \| None` | Заменить команды; `None` очищает список |
-
-## Chats
-
-| Метод | Основные параметры | Возвращает | Назначение |
-|---|---|---|---|
-| `get_chat()` | `chat_id` | `Chat` | Получить чат/канал |
-| `edit_chat()` | `chat_id`, `icon`, `title`, `description`, `pin`, `notify` | `Chat` | Изменить чат |
-| `send_action()` | `chat_id`, `action` | `bool` | Отправить действие бота |
-| `get_pinned_message()` | `chat_id` | `Message \| None` | Получить закреплённое сообщение |
-| `pin_message()` | `chat_id`, `message_id`, `notify` | `bool` | Закрепить сообщение |
-| `unpin_message()` | `chat_id` | `bool` | Снять закрепление |
-
-Примеры: [Чаты и участники](../chats.md).
-
-## Members и admins
-
-| Метод | Основные параметры | Возвращает | Назначение |
-|---|---|---|---|
-| `get_membership()` | `chat_id` | `ChatMember` | Участие текущего бота |
-| `leave_chat()` | `chat_id` | `bool` | Покинуть чат |
-| `get_admins()` | `chat_id` | `list[ChatMember]` | Получить admins |
-| `set_admins()` | `chat_id`, `admins` | `bool` | Установить права перечисленных admins |
-| `revoke_admin()` | `chat_id`, `user_id` | `bool` | Отозвать права admin |
-| `get_members()` | `chat_id`, `user_ids`, `marker`, `count` | `ChatMembersList` | Получить страницу участников |
-| `remove_member()` | `chat_id`, `user_id`, `block` | `bool` | Удалить/заблокировать участника |
-
-## Messages
-
-| Метод | Основные параметры | Возвращает | Назначение |
-|---|---|---|---|
-| `send_message()` | `text`, ровно один из `chat_id`/`user_id`, attachments, format | `Message` | Отправить сообщение |
-| `edit_message()` | `message_id`, text/attachments/format | `bool` | Изменить сообщение бота |
-| `delete_message()` | `message_id` | `bool` | Удалить сообщение бота |
-| `get_message()` | `message_id` | `Message` | Получить одно сообщение |
-| `get_messages()` | ровно один из `chat_id`/`message_ids`, pagination | `list[Message]` | Получить историю или выбранные сообщения |
-
-`reply_markup` — convenience для MAX keyboard attachment. При edit
-`attachments=[]` удаляет все вложения. Примеры: [Сообщения](../messages.md).
-
-## Comments
-
-| Метод | Основные параметры | Возвращает | Назначение |
-|---|---|---|---|
-| `get_comments()` | `message_id`, filters/pagination | `list[CommentMessage]` | Получить комментарии |
-| `get_comment()` | `message_id`, `comment_id` | `CommentMessage` | Получить один комментарий |
-| `send_comment()` | `message_id`, text/link/format | `CommentMessage` | Создать комментарий |
-| `edit_comment()` | `message_id`, `comment_id`, text/link/format | `bool` | Изменить комментарий |
-| `delete_comment()` | `message_id`, `comment_id` | `bool` | Удалить комментарий |
-
-Примеры: [Комментарии](../comments.md).
-
-## Callback answers
-
-| Метод | Возвращает | Назначение |
+| Параметр | По умолчанию | Назначение |
 |---|---|---|
-| `answer_callback()` | `bool` | Ответить и вернуть только `success` |
-| `answer_callback_result()` | `SimpleQueryResult` | Сохранить `success` и diagnostic `message` MAX |
+| `token` | — | Токен бота |
+| `timeout` | `30.0` | Время на один запрос, в секундах |
+| `max_retries` | `3` | [Повторы](../errors.md) при сбоях |
+| `rate_limit` | `30` | Запросов в секунду |
+| `ca_file` | `None` | Файл с [сертификатами](../certificates.md) |
+| `ssl_context` | `None` | Свой `SSLContext` вместо `ca_file` |
+| `verify_ssl` | `True` | `False` отключает проверку сертификата |
+| `session` | `None` | Своя `aiohttp.ClientSession`. Закрываете её вы |
+| `attachment_retries` | `3` | Повторы, пока [файл обрабатывается](../uploads.md) |
+| `attachment_retry_base_delay` | `0.5` | Первая пауза перед таким повтором |
+| `base_url` | `https://platform-api2.max.ru` | Адрес API |
 
-Оба принимают `callback_id`, optional `notification` и изменение сообщения
-через `message=` либо convenience-поля. Примеры: [Callback](../callbacks.md).
+`bot.id` и `bot.username` заполняются после `get_my_info()`.
 
-## Uploads и video
+## Сообщения
 
-| Метод | Возвращает | Назначение |
+Руководства: [Сообщения](../messages.md), [Кнопки](../keyboards.md).
+
+| Метод | Что делает | Возвращает |
 |---|---|---|
-| `get_upload_url(upload_type)` | `UploadEndpoint` | Low-level `POST /uploads` |
-| `upload_media(...)` | `AttachmentRequest` | Общий multipart helper |
-| `upload_image(...)` | `PhotoAttachmentRequest` | Загрузить image |
-| `upload_video(...)` | `VideoAttachmentRequest` | Загрузить video |
-| `upload_audio(...)` | `AudioAttachmentRequest` | Загрузить audio |
-| `upload_file(...)` | `FileAttachmentRequest` | Загрузить file |
-| `get_video_attachment_details(token)` | `VideoAttachmentDetails` | Получить video URLs и metadata |
+| `send_message()` | Отправляет сообщение | `Message` |
+| `edit_message()` | Изменяет | `bool` |
+| `delete_message()` | Удаляет | `bool` |
+| `get_message()` | Получает одно | `Message` |
+| `get_messages()` | Получает историю или сообщения по ID | `list[Message]` |
+| `answer_callback()` | Отвечает на нажатие кнопки | `bool` |
+| `answer_callback_result()` | То же, но с причиной отказа | `SimpleQueryResult` |
 
-Для `bytes` и file-like object требуется `filename`. Подробнее:
-[Загрузка файлов](../uploads.md).
+## Файлы
 
-## Subscriptions и updates
+Руководство: [Фото и файлы](../uploads.md).
 
-| Метод | Возвращает | Назначение |
+| Метод | Что делает | Возвращает |
 |---|---|---|
-| `get_subscriptions()` | `list[Subscription]` | Текущие Webhook subscriptions |
-| `subscribe()` | `bool` | Создать subscription на HTTPS URL |
-| `unsubscribe()` | `bool` | Удалить subscription по URL |
-| `get_updates()` | `UpdateList` | Один Long Polling request |
+| `upload_image()` | Загружает фото | `PhotoAttachmentRequest` |
+| `upload_video()` | Загружает видео | `VideoAttachmentRequest` |
+| `upload_audio()` | Загружает аудио | `AudioAttachmentRequest` |
+| `upload_file()` | Загружает файл | `FileAttachmentRequest` |
+| `upload_media()` | Загружает файл указанного типа | `AttachmentRequest` |
+| `get_upload_url()` | Получает адрес для загрузки | `UploadEndpoint` |
+| `get_video_attachment_details()` | Получает ссылки на видео | `VideoAttachmentDetails` |
 
-Обычному приложению удобнее использовать `Dispatcher.start_polling()` или
-`Dispatcher.webhook_router()`. См. [Long Polling](../polling.md) и
-[Webhook](../webhook.md).
+## Чаты
 
-## Low-level и ресурсы
+Руководство: [Чаты и участники](../chats.md).
 
-| API | Назначение |
-|---|---|
-| `request(method, path, **kwargs)` | Прямой MAX API request с TLS, auth, limiter и error mapping |
-| `close()` | Закрыть принадлежащие Bot HTTP sessions |
-| `id` | ID после успешного `get_my_info()`, иначе `None` |
+| Метод | Что делает | Возвращает |
+|---|---|---|
+| `get_chat()` | Получает чат | `Chat` |
+| `edit_chat()` | Меняет название, описание, иконку | `Chat` |
+| `send_action()` | Показывает «печатает…» | `bool` |
+| `get_pinned_message()` | Получает закреплённое сообщение | `Message` или `None` |
+| `pin_message()` | Закрепляет сообщение | `bool` |
+| `unpin_message()` | Открепляет сообщение | `bool` |
+| `get_members()` | Получает участников | `ChatMembersList` |
+| `add_members()` | Добавляет участников | `ModifyMembersResult` |
+| `remove_member()` | Удаляет участника | `bool` |
+| `get_admins()` | Получает администраторов | `list[ChatMember]` |
+| `set_admins()` | Назначает администраторов | `bool` |
+| `revoke_admin()` | Снимает права администратора | `bool` |
+| `get_membership()` | Показывает права бота в чате | `ChatMember` |
+| `leave_chat()` | Выходит из чата | `bool` |
 
-## Исключения
+## Комментарии
 
-- Некорректные комбинации аргументов методов отклоняются `ValidationError`.
-- Ошибки соединения и timeout представлены `NetworkError` и
-  `RequestTimeoutError`.
-- Ответы MAX с ошибкой представлены `MaxAPIError` и более конкретными
-  подклассами, например `UnauthorizedError` или `RateLimitError`.
+Руководство: [Комментарии](../comments.md).
 
-Полная иерархия и примеры обработки: [Ошибки](../errors.md) и
-[Exceptions Reference](exceptions.md).
+| Метод | Что делает | Возвращает |
+|---|---|---|
+| `send_comment()` | Пишет комментарий | `CommentMessage` |
+| `edit_comment()` | Изменяет | `bool` |
+| `delete_comment()` | Удаляет | `bool` |
+| `get_comment()` | Получает один | `CommentMessage` |
+| `get_comments()` | Получает список | `list[CommentMessage]` |
 
-## Полная сигнатура
+## Бот и события
 
-Ниже signatures генерируются непосредственно из текущего source code.
+| Метод | Что делает | Возвращает |
+|---|---|---|
+| `get_my_info()` | Получает данные бота | `BotInfo` |
+| `edit_my_commands()` | Задаёт [меню команд](../filters.md#command). `None` очищает | `list[BotCommand]` или `None` |
+| `subscribe()` | Включает [Webhook](../webhook.md) | `bool` |
+| `unsubscribe()` | Отключает Webhook | `bool` |
+| `get_subscriptions()` | Показывает подписки | `list[Subscription]` |
+| `get_updates()` | Один запрос [Long Polling](../polling.md) | `UpdateList` |
+| `request()` | Любой запрос к MAX API | JSON |
+| `close()` | Закрывает соединения | `None` |
+
+## Сигнатуры { #signatures }
 
 ::: aiomax2.Bot
     options:
       members_order: source
       show_bases: false
-      show_source: false
-
+      show_root_heading: false
+      filters: ["!^_", "^__init__$", "!^token$", "!^transport$", "!^attachment_retr"]

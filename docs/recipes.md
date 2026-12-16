@@ -1,207 +1,168 @@
-# Шпаргалка
+# Рецепты
 
-Короткие snippets для типовых задач. Они предполагают, что `router`, `bot` и
-`dispatcher` созданы как в [первом боте](quickstart.md). В каждом блоке
-показаны необходимые для него imports; полные объяснения находятся по ссылкам.
+Готовые решения частых задач. `router` и `dp` создаются так же, как в
+[первом боте](quickstart.md).
 
-## `/start` и аргументы
+## Меню с переходами
 
-```python
-from aiomax2.filters import Command, CommandObject
-from aiomax2.types import Message
-
-
-@router.message(Command("start"))
-async def start(message: Message, command: CommandObject) -> None:
-    await message.answer(f"payload={command.args!r}")
-```
-
-## Любое текстовое сообщение
-
-```python
-from aiomax2 import F
-from aiomax2.types import Message
-
-
-@router.message(F.text)
-async def text(message: Message) -> None:
-    await message.answer(message.text)
-```
-
-## Сообщение конкретного пользователя
-
-```python
-from aiomax2 import F
-from aiomax2.types import Message
-
-ADMIN_ID = 123456
-
-
-@router.message(F.user_id == ADMIN_ID)
-async def admin(message: Message) -> None: ...
-```
-
-## Callback
-
-```python
-from aiomax2 import F
-from aiomax2.types import CallbackQuery, Message
-from aiomax2.utils.keyboard import InlineKeyboardBuilder
-
-
-@router.message(F.text == "confirm")
-async def ask_confirmation(message: Message) -> None:
-    keyboard = (
-        InlineKeyboardBuilder().callback(text="OK", payload="confirm").as_markup()
-    )
-    await message.answer("Подтвердить?", reply_markup=keyboard)
-
-
-@router.callback_query(F.payload == "confirm")
-async def confirm(callback: CallbackQuery) -> None:
-    await callback.answer(text="Готово")
-```
-
-## Regexp
-
-```python
-import re
-
-from aiomax2 import F
-from aiomax2.types import Message
-
-
-@router.message(F.text.regexp(r"^order:(\d+)$").as_("match"))
-async def order(message: Message, match: re.Match[str]) -> None:
-    await message.answer(match.group(1))
-```
-
-## FSM state
-
-```python
-from aiomax2.filters import Command
-from aiomax2.fsm.context import FSMContext
-from aiomax2.fsm.state import State, StatesGroup
-from aiomax2.types import Message
-
-
-class Form(StatesGroup):
-    name = State()
-
-
-@router.message(Command("form"))
-async def form(message: Message, state: FSMContext) -> None:
-    await state.set_state(Form.name)
-    await message.answer("Ваше имя?")
-
-
-@router.message(Form.name)
-async def name(message: Message, state: FSMContext) -> None:
-    await state.clear()
-    await message.answer(f"Привет, {message.text}")
-```
-
-## Отправить image или file
-
-```python
-from aiomax2 import Bot
-from aiomax2.filters import Command
-from aiomax2.types import Message
-
-
-@router.message(Command("files"))
-async def files(message: Message, bot: Bot) -> None:
-    image = await bot.upload_image("photo.png")
-    await message.answer("Фото", attachments=[image])
-
-    document = await bot.upload_file("report.pdf")
-    await message.answer("Файл", attachments=[document])
-```
-
-## HTML и Markdown
-
-```python
-from aiomax2.enums import TextFormat
-from aiomax2.types import Message
-
-
-@router.message()
-async def formatted(message: Message) -> None:
-    await message.answer("<b>HTML</b>", format=TextFormat.HTML)
-    await message.answer("**Markdown**", format=TextFormat.MARKDOWN)
-```
-
-## Middleware
-
-```python
-from aiomax2 import BaseMiddleware
-
-
-class LoggingMiddleware(BaseMiddleware):
-    async def __call__(self, handler, event, data):
-        print(type(event).__name__)
-        return await handler(event, data)
-
-
-router.message.outer_middleware(LoggingMiddleware())
-```
-
-## Собственный filter
-
-```python
-from aiomax2.filters import Filter
-from aiomax2.types import Message
-
-
-class HasText(Filter):
-    async def __call__(self, message: Message) -> bool:
-        return message.text is not None
-
-
-@router.message(HasText())
-async def text(message: Message) -> None: ...
-```
-
-## Вложенный Router
+Бот меняет одно и то же сообщение, а не присылает новые:
 
 ```python
 from aiomax2 import F, Router
-from aiomax2.types import Message
+from aiomax2.filters import Command
+from aiomax2.types import CallbackQuery, InlineKeyboardAttachmentRequest, Message
+from aiomax2.utils import InlineKeyboardBuilder
 
-orders = Router(name="orders")
-dispatcher.include_router(orders)
+router = Router()
+
+PAGES = {
+    "home": ("Главное меню", [("Цены", "prices"), ("Контакты", "contacts")]),
+    "prices": ("Чай — 100 ₽, кофе — 150 ₽", [("Назад", "home")]),
+    "contacts": ("Звоните: +7 000 000-00-00", [("Назад", "home")]),
+}
 
 
-@orders.message(F.text.startswith("order:"))
-async def order(message: Message) -> None: ...
+def page(name: str) -> tuple[str, InlineKeyboardAttachmentRequest]:
+    text, links = PAGES[name]
+    keyboard = InlineKeyboardBuilder()
+    for title, target in links:
+        keyboard.callback(text=title, payload=f"page:{target}")
+    return text, keyboard.adjust(1).as_markup()
+
+
+@router.message(Command("menu"))
+async def menu(message: Message) -> None:
+    text, keyboard = page("home")
+    await message.answer(text, reply_markup=keyboard)
+
+
+@router.callback_query(F.action == "page")
+async def open_page(callback: CallbackQuery) -> None:
+    text, keyboard = page(callback.param or "home")
+    await callback.answer(text=text, reply_markup=keyboard)
 ```
 
-## Long Polling
+## Получить номер телефона { #contact }
 
 ```python
+from aiomax2.types import ContactAttachment
+
+
+@router.message(Command("phone"))
+async def ask_phone(message: Message) -> None:
+    keyboard = InlineKeyboardBuilder().request_contact(text="Поделиться номером")
+    await message.answer("Нужен ваш номер", reply_markup=keyboard.as_markup())
+
+
+def is_contact(message: Message) -> bool | dict[str, ContactAttachment]:
+    attachments = (message.body.attachments if message.body else None) or []
+    for attachment in attachments:
+        if isinstance(attachment, ContactAttachment):
+            return {"contact": attachment}
+    return False
+
+
+@router.message(is_contact)
+async def got_contact(message: Message, contact: ContactAttachment) -> None:
+    print(contact.payload.vcf_info)  # карточка vCard с номером
+    await message.answer("Спасибо!")
+```
+
+!!! warning "Чей это номер"
+
+    Пользователь может прислать и чужой контакт. Чтобы убедиться, что номер
+    его, сверьте поле `contact.payload.hash`, как описано в
+    [документации MAX](https://dev.max.ru/docs-api/use-cases/sending-messages/keyboard).
+
+## Только для администраторов
+
+```python
+ADMINS = {100, 200}
+
+admin = Router(name="admin")
+admin.message.filter(F.user_id.in_(ADMINS))
+admin.callback_query.filter(F.user.user_id.in_(ADMINS))
+
+
+@admin.message(Command("stats"))
+async def stats(message: Message) -> None:
+    await message.answer("Статистика")
+```
+
+## Отвечать только в личных сообщениях
+
+```python
+from aiomax2.enums import ChatType
+
+private = Router(name="private")
+private.message.filter(F.recipient.chat_type == ChatType.DIALOG)
+```
+
+## Показать «печатает…»
+
+```python
+import asyncio
+
+from aiomax2 import Bot
+from aiomax2.enums import SenderAction
+
+
+@router.message(Command("think"))
+async def think(message: Message, bot: Bot) -> None:
+    if message.chat_id is not None:
+        await bot.send_action(message.chat_id, SenderAction.TYPING_ON)
+    await asyncio.sleep(2)
+    await message.answer("Придумал!")
+```
+
+## Несколько фото в одном сообщении
+
+```python
+@router.message(Command("album"))
+async def album(message: Message, bot: Bot) -> None:
+    photos = [await bot.upload_image(name) for name in ("1.png", "2.png")]
+    await message.answer("Фотоотчёт", attachments=[*photos])
+```
+
+## Напоминание по времени
+
+Задача работает рядом с ботом, пока запущена программа:
+
+```python
+import os
+
+from aiomax2 import Dispatcher
+
+
+async def remind(bot: Bot, user_id: int) -> None:
+    while True:
+        await asyncio.sleep(24 * 60 * 60)
+        await bot.send_message("Пора сделать перерыв", user_id=user_id)
+
+
 async def main() -> None:
+    bot = Bot(os.environ["MAX_BOT_TOKEN"])
+    dp = Dispatcher()
+    dp.include_routers(admin, private, router)
+
+    reminder = asyncio.create_task(remind(bot, user_id=100))
     try:
-        await dispatcher.start_polling(bot)
+        await dp.start_polling(bot)
     finally:
-        await dispatcher.close()
+        reminder.cancel()
 ```
 
-## Webhook route
+## Вызвать метод, которого нет в библиотеке
+
+`bot.request()` отправит любой запрос к API с токеном, лимитами и обработкой
+ошибок:
 
 ```python
-from fastapi import FastAPI
-
-app = FastAPI()
-
-app.include_router(
-    dispatcher.webhook_router(
-        "/webhook",
-        bot=bot,
-        secret=MAX_WEBHOOK_SECRET,
-    )
-)
+async def raw_request(bot: Bot) -> None:
+    result = await bot.request("GET", "/me")
+    print(result)
 ```
 
-Навигация: [Handlers](handlers.md), [Filters](filters.md),
-[клавиатуры](keyboards.md), [FSM](fsm.md), [uploads](uploads.md),
-[Webhook](webhook.md).
+Другие темы: [рассылка](errors.md#limits),
+[стартовые ссылки](events.md), [анкета](fsm.md),
+[свой фильтр](filters.md#custom).

@@ -1,96 +1,96 @@
 # Чаты и участники
 
-Все операции выполняются через `Bot`. Для примеров нужен `chat_id` тестовой
-группы или канала.
+Методы этого раздела работают с группами и каналами. Для большинства из них
+бот должен быть администратором с нужным правом.
 
-## Получить и изменить чат
+## Информация о чате
 
 ```python
 from aiomax2 import Bot
 
 
-async def edit_chat(bot: Bot, chat_id: int) -> None:
+async def show_chat(bot: Bot, chat_id: int) -> None:
     chat = await bot.get_chat(chat_id)
-    print(chat.title, chat.participants_count, chat.status)
+    print(chat.title, chat.type, chat.participants_count)
 
-    await bot.edit_chat(
-        chat_id,
-        title="Новое название",
-        description="Описание",
-    )
+    await bot.edit_chat(chat_id, title="Новое название", description="Описание")
 ```
 
-## Отправить действие
+Получить список всех чатов нельзя: такого метода в MAX больше нет.
+[Сохраняйте `chat_id`](events.md), когда бота добавляют в чат.
+
+## «Печатает…» и другие действия
 
 ```python
 from aiomax2.enums import SenderAction
 
 
-async def send_typing(bot: Bot, chat_id: int) -> None:
+async def typing(bot: Bot, chat_id: int) -> None:
     await bot.send_action(chat_id, SenderAction.TYPING_ON)
 ```
 
-Доступны значения `typing_on`, `sending_photo`, `sending_video`,
-`sending_audio`, `sending_file`, `mark_seen`.
+Есть также `SENDING_PHOTO`, `SENDING_VIDEO`, `SENDING_AUDIO`, `SENDING_FILE` и
+`MARK_SEEN`.
 
 ## Закреплённое сообщение
 
 ```python
-async def manage_pin(bot: Bot, chat_id: int, message_id: str) -> None:
+async def pin(bot: Bot, chat_id: int, message_id: str) -> None:
+    await bot.pin_message(chat_id, message_id, notify=False)
     pinned = await bot.get_pinned_message(chat_id)
-    print(pinned)
-    await bot.pin_message(chat_id, message_id, notify=True)
+    print(pinned.text if pinned else "Ничего не закреплено")
     await bot.unpin_message(chat_id)
 ```
 
-## Участники
+## Список участников
+
+Участники приходят частями. `marker` указывает на следующую часть, а в конце
+списка равен `None`:
 
 ```python
-async def list_members(bot: Bot, chat_id: int) -> None:
-    page = await bot.get_members(chat_id, count=100)
+from collections.abc import AsyncIterator
 
-    for member in page.members:
-        print(member.user_id, member.full_name, member.is_admin)
+from aiomax2.types import ChatMember
 
-    print("next marker", page.marker)
+
+async def all_members(bot: Bot, chat_id: int) -> AsyncIterator[ChatMember]:
+    marker: int | None = None
+    while True:
+        page = await bot.get_members(chat_id, marker=marker, count=100)
+        for member in page.members:
+            yield member
+        if page.marker is None:
+            return
+        marker = page.marker
 ```
 
-Можно запросить конкретных пользователей:
+Проверить конкретных людей:
 
 ```python
-async def selected_members(bot: Bot, chat_id: int) -> None:
-    page = await bot.get_members(chat_id, user_ids=[100, 200])
-    print(page.members)
+async def is_member(bot: Bot, chat_id: int, user_id: int) -> bool:
+    page = await bot.get_members(chat_id, user_ids=[user_id])
+    return bool(page.members)
 ```
 
-Добавить до 100 пользователей в групповой чат (не в канал):
+## Добавить и удалить
 
 ```python
-async def add_members(bot: Bot, chat_id: int) -> None:
+async def manage_members(bot: Bot, chat_id: int) -> None:
     result = await bot.add_members(chat_id, [100, 200])
-    if not result.success:
-        print(result.code, result.message)
     for failure in result.failed_user_details or []:
         print(failure.error_code, failure.user_ids)
+
+    await bot.remove_member(chat_id, 100)
+    await bot.remove_member(chat_id, 200, block=True)  # и заблокировать
 ```
 
-Боту нужно право `add_remove_members`.
+За один вызов можно добавить до 100 человек. Это работает в группах, но не в
+каналах.
 
-!!! warning
+!!! warning "Метод ограничен"
 
-    С 9 сентября 2026 года MAX ограничил работу этого метода. Условия
-    ограничения в документации не описаны, поэтому всегда проверяйте результат.
-
-## Собственное участие бота
-
-```python
-async def inspect_and_leave(bot: Bot, chat_id: int) -> None:
-    membership = await bot.get_membership(chat_id)
-    print(membership.is_admin, membership.permissions)
-
-    # Изменяющая состояние операция
-    await bot.leave_chat(chat_id)
-```
+    С 9 сентября 2026 года MAX ограничил добавление участников, но условия не
+    описал. Всегда проверяйте `result.success` и `result.failed_user_details`.
 
 ## Администраторы
 
@@ -100,38 +100,32 @@ from aiomax2.types import ChatAdmin
 
 
 async def manage_admins(bot: Bot, chat_id: int) -> None:
-    admins = await bot.get_admins(chat_id)
-    print(admins)
+    for admin in await bot.get_admins(chat_id):
+        print(admin.full_name, admin.permissions)
 
     await bot.set_admins(
         chat_id,
         [
             ChatAdmin(
-                user_id=123,
-                permissions=[ChatAdminPermission.WRITE],
+                user_id=100,
+                permissions=[
+                    ChatAdminPermission.WRITE,
+                    ChatAdminPermission.PIN_MESSAGE,
+                ],
             )
         ],
     )
-
-    await bot.revoke_admin(chat_id, user_id=123)
+    await bot.revoke_admin(chat_id, 100)
 ```
 
-`set_admins()` передаёт полный набор прав для перечисленных admins. Проверяйте
-актуальные разрешения MAX и используйте отдельный тестовый чат.
+`set_admins()` заменяет права целиком, поэтому перечисляйте все нужные.
+`revoke_admin()` снимает права, но оставляет человека в чате.
 
-## Удалить участника
+## Сам бот
 
 ```python
-async def remove_member(bot: Bot, chat_id: int) -> None:
-    await bot.remove_member(chat_id, user_id=123, block=False)
+async def check_rights(bot: Bot, chat_id: int) -> None:
+    me = await bot.get_membership(chat_id)
+    if not me.is_admin:
+        await bot.leave_chat(chat_id)
 ```
-
-!!! danger
-
-    `remove_member()`, `revoke_admin()` и `leave_chat()` меняют состояние
-    реального чата. Не запускайте примеры с production ID без отдельного
-    подтверждения.
-
-Signatures и return types: [Bot Reference](reference/bot.md). Typed-модели:
-[Types Reference](reference/types.md).
-

@@ -1,65 +1,47 @@
 # Архитектура
 
-Пакет разделён по ответственности, а не по количеству endpoints:
+Страница для тех, кто хочет изменить саму библиотеку. Порядок работы с
+репозиторием описан в
+[CONTRIBUTING.md](https://github.com/CandyCrimsie/aiomax2/blob/main/CONTRIBUTING.md).
 
 ```text
 src/aiomax2/
-├── client/          aiohttp transport, TLS, retries, rate limiting
-├── types/           Pydantic-модели и parsing MAX updates
-├── dispatcher/      observers, routers, middleware, DI, dispatcher
-├── filters/         Filter, Command, magic F, StateFilter
-├── fsm/             states, context, strategies, storage
-├── webhook/         независимый handler и adapters
-├── bot.py           типизированный facade MAX API
-├── enums.py         значения актуальной MAX-схемы
-└── exceptions.py    ошибки transport/API/framework
+├── bot.py           методы MAX API
+├── client/          HTTP, TLS, повторы, лимиты
+├── types/           модели pydantic и разбор событий
+├── dispatcher/      роутеры, middleware, подстановка аргументов
+├── filters/         Command, F, StateFilter
+├── fsm/             состояния и хранилища
+├── webhook/         приём Webhook и роутер FastAPI
+├── utils/           клавиатуры, проверка initData
+├── enums.py
+└── exceptions.py
 ```
 
-Pipeline обработки:
+## Путь события
 
-```text
-raw JSON
-  -> parse_update (discriminator-aware, unknown-update tolerant)
-  -> bind Bot to shortcut-capable objects
-  -> Dispatcher context + FSM context
-  -> root update middleware/observer
-  -> matching event observer on each Router
-  -> outer middleware
-  -> filters (may enrich context)
-  -> inner middleware
-  -> signature-based handler invocation
-```
+1. Webhook или Long Polling получает JSON.
+2. `parse_update()` выбирает модель по `update_type`. Незнакомый тип становится
+   базовым `Update`.
+3. События связываются с `Bot`, чтобы работали методы вроде `message.answer()`.
+4. `Dispatcher` собирает контекст: `bot`, `state`, свои зависимости.
+5. Роутеры по очереди ищут обработчик. Порядок в каждом: внешние middleware,
+   фильтры, внутренние middleware, обработчик.
+6. Аргументы обработчика подбираются из контекста по именам.
 
-## Границы ответственности
+## Кто за что отвечает
 
-`AiohttpSession` отвечает за HTTP, pooling, TLS, retries, `429` и глобальный
-лимит. `Bot` знает semantics endpoints, target limits и преобразование моделей.
-Dispatcher не создаёт HTTP-запросы. Модели обращаются к связанному `Bot` только
-через явные shortcuts.
+- **`AiohttpSession`** — соединения, TLS, повторы, ответ 429 и общий лимит.
+- **`Bot`** — параметры методов, лимит на чат и преобразование моделей.
+- **`Dispatcher`** не отправляет HTTP-запросов сам.
+- **Модели** обращаются к `Bot` только в явных методах.
 
-Parser `Update` использует явную таблицу discriminator вместо полной
-зависимости от сгенерированного OpenAPI union. Это учитывает ограничения
-генераторов, описанные MAX, и сохраняет неизвестные будущие события как общий
-`Update`, не ломая Webhook.
+## Принятые решения
 
-Context — изменяемый словарь в пределах одного update. Filters и middleware
-могут добавлять значения; invocation передаёт callable только запрошенные по
-имени аргументы. Это даёт aiogram-like DI без глобального service container.
-
-## Доставка и подтверждение
-
-Webhook secret сравнивается в constant time. Успешный HTTP-ответ означает, что
-update разобран и pipeline handler завершён. Framework не обещает durable или
-exactly-once обработку. Для таких требований application должна записать event
-в собственную очередь или транзакционное хранилище.
-
-HTTP layer повторяет `429` согласно `Retry-After`. Network и 5xx retries по
-умолчанию разрешены только для idempotent methods. Неидемпотентные операции MAX
-не повторяются после неоднозначного сетевого сбоя.
-
-## Локальное состояние
-
-Rate limiters и `MemoryStorage` находятся в памяти одного процесса. Несколько
-workers не разделяют эти данные. Optional adapters для distributed limiter,
-external FSM storage и queue-based Webhook processing запланированы отдельно;
-по умолчанию внешняя инфраструктура не требуется.
+- Запрос, который мог выполниться, не повторяется, если повтор создаст дубль.
+- Ответ на Webhook отправляется после обработчика: 200 означает, что событие
+  обработано. Гарантии «ровно один раз» нет.
+- Модели сохраняют незнакомые поля, чтобы изменения MAX не ломали ботов.
+- Лимиты и `MemoryStorage` работают в памяти процесса. Внешние сервисы не
+  обязательны.
+- Особенности MAX не подгоняются под Telegram, даже если API похож на aiogram.

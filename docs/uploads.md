@@ -1,107 +1,123 @@
-# Загрузка файлов
+# Фото и файлы
 
-Загрузка в MAX состоит из двух этапов:
-
-1. `POST /uploads` возвращает URL для загрузки и, в зависимости от типа
-   медиафайла, media token.
-2. Файл загружается по полученному URL.
-
-MAX поддерживает два способа передачи файла на втором этапе:
-
-- multipart upload;
-- resumable upload.
-
-В настоящее время high-level helpers `aiomax2` реализуют multipart upload.
-
-Helpers выполняют оба этапа и возвращают типизированный attachment:
+Сначала загрузите файл, затем прикрепите его к сообщению:
 
 ```python
-from aiomax2 import Bot
+from aiomax2 import Bot, Router
+from aiomax2.filters import Command
+from aiomax2.types import Message
+
+router = Router()
 
 
-async def upload_media(bot: Bot) -> None:
+@router.message(Command("photo"))
+async def photo(message: Message, bot: Bot) -> None:
     image = await bot.upload_image("photo.png")
-    video = await bot.upload_video("clip.mp4")
-    audio = await bot.upload_audio("voice.mp3")
-    document = await bot.upload_file("report.pdf")
-
-    await bot.send_message(
-        "Материалы",
-        chat_id=123,
-        attachments=[image, video, audio, document],
-    )
+    await message.answer("Вот фото", attachments=[image])
 ```
 
-Для bytes и file-like object требуется `filename`:
+| Метод | Ограничение MAX |
+|---|---|
+| `upload_image()` | До 50 МБ и 7680×7680 пикселей |
+| `upload_video()` | До 250 МБ |
+| `upload_audio()` | До 256 МБ или 60 минут |
+| `upload_file()` | До 4 ГБ |
+
+Результат загрузки можно использовать повторно, например разослать одно фото в
+несколько чатов.
+
+## Файл из памяти
+
+Вместо пути можно передать `bytes` или открытый файл. Имя в этом случае
+обязательно:
 
 ```python
-async def upload_bytes(bot: Bot, image_bytes: bytes) -> None:
-    image = await bot.upload_image(
-        image_bytes,
-        filename="photo.png",
-        content_type="image/png",
+async def send_report(bot: Bot, chat_id: int, content: bytes) -> None:
+    report = await bot.upload_file(
+        content,
+        filename="report.csv",
+        content_type="text/csv",
     )
-    print(image)
+    await bot.send_message("Отчёт за день", chat_id=chat_id, attachments=[report])
 ```
 
-Token берётся из разных ответов в зависимости от upload protocol:
+## Что можно отправить вместе
 
-- image — из JSON upload response `photos.*.token`;
-- file — из JSON upload response `token`;
-- video и audio — из ответа `POST /uploads`; upload host может вернуть пустое
-  тело или XML вроде `<retval>1</retval>`.
+| Вложение | С чем сочетается |
+|---|---|
+| Фото и видео | Друг с другом и с клавиатурой, всего до 12 вложений |
+| Аудио, стикер | Только по одному, без других вложений и клавиатуры |
+| Файл | Один файл и клавиатура |
+| Контакт | Один контакт и клавиатура из одной кнопки |
 
-Multipart field всегда называется `data`. Переданный `filename` очищается от
-компонентов локального пути до отправки.
+Другое сочетание библиотека отклонит до отправки.
 
-По одному upload URL можно загрузить только один файл. Если требуется загрузить
-ещё один файл, необходимо повторно вызвать `POST /uploads` и получить новый URL.
+## Контакт, геопозиция, стикер
 
-Неоднозначные сетевые ошибки binary upload автоматически не повторяются:
-после такого сбоя библиотека не может надёжно определить, был ли файл уже
-принят upload host. Повтор операции пользователь выполняет осознанно.
-
-## `attachment.not.ready`
-
-После успешной загрузки MAX может ещё обрабатывать attachment. Если
-`POST /messages`, `PUT /messages` или message update через `POST /answers`
-вернул HTTP 400 с точным кодом `attachment.not.ready`, aiomax2 повторяет именно
-операцию с уже полученным token.
-
-Политика по умолчанию: первый запрос и не более трёх повторов с паузами
-0,5 / 1 / 2 секунды. Параметры можно настроить без изменения transport retry:
+Их загружать не нужно:
 
 ```python
-bot = Bot(
-    token,
-    attachment_retries=3,
-    attachment_retry_base_delay=0.5,
+from aiomax2.types import (
+    ContactAttachmentRequest,
+    ContactAttachmentRequestPayload,
+    LocationAttachmentRequest,
+    StickerAttachmentPayload,
+    StickerAttachmentRequest,
 )
+
+
+async def send_other(message: Message) -> None:
+    contact = ContactAttachmentRequest(
+        payload=ContactAttachmentRequestPayload(name="Поддержка", contact_id=100)
+    )
+    location = LocationAttachmentRequest(latitude=55.75, longitude=37.62)
+    sticker = StickerAttachmentRequest(payload=StickerAttachmentPayload(code="код"))
+
+    await message.answer(attachments=[contact])
+    await message.answer(attachments=[location])
+    await message.answer(attachments=[sticker])
 ```
 
-Другие ответы HTTP 400 не повторяются. Неоднозначная network failure обычного
-`POST /messages` также не становится основанием для повтора: это могло бы
-создать дубликат. Binary POST на upload URL никогда не повторяется этим механизмом.
+## Принять вложение { #incoming }
 
-Каждая фактическая попытка отправки, редактирования или callback message update
-заново проходит через per-target limiter. Первый запрос acquire выполняет один
-раз; каждый retry получает следующий slot для того же `chat_id`/`user_id`.
-Binary upload этим target limiter не ограничивается.
+```python
+from aiomax2.types import FileAttachment, PhotoAttachment
 
-Transport отделяет API session от внешних upload hosts, чтобы custom headers
-не утекали на другой домен. Токен MAX добавляется явно только в протокол
-загрузки изображений, где это требует актуальная документация; для остальных
-multipart upload URL видео, аудио и файлов `Authorization` не добавляется.
-API-вызов `POST /uploads` всегда получает token обычным безопасным путём.
 
-Проверка TLS по умолчанию остаётся включённой. Явный `verify_ssl=False`
-применяется и к upload hosts; последствия описаны в
-[руководстве по сертификатам](certificates.md).
+@router.message()
+async def incoming(message: Message) -> None:
+    attachments = (message.body.attachments if message.body else None) or []
+    for attachment in attachments:
+        if isinstance(attachment, PhotoAttachment):
+            await message.answer(f"Фото: {attachment.payload.url}")
+        elif isinstance(attachment, FileAttachment):
+            await message.answer(f"Файл {attachment.filename}, {attachment.size} байт")
+```
 
-Resumable upload пока не реализован; high-level helpers используют multipart
-upload. Поддержка resumable upload отслеживается отдельно в roadmap.
+Ссылки на видео можно узнать по токену вложения:
+`await bot.get_video_attachment_details(token)`.
 
-Поведение `attachment.not.ready` соответствует
-[официальному описанию `POST /uploads`](https://dev.max.ru/docs-api/methods/POST/uploads).
+## Если файл ещё обрабатывается
 
-Точные signatures upload helpers: [Bot API Reference](reference/bot.md).
+После загрузки MAX может не сразу подготовить файл и ответить
+`attachment.not.ready`. Библиотека сама повторит отправку до трёх раз: через
+0,5, 1 и 2 секунды. Для больших видео этого может не хватить, тогда увеличьте
+число попыток:
+
+```python
+import os
+
+
+def create_bot() -> Bot:
+    return Bot(
+        os.environ["MAX_BOT_TOKEN"],
+        timeout=300,
+        attachment_retries=6,
+    )
+```
+
+`timeout` — это время на один запрос в секундах, включая саму загрузку. По
+умолчанию 30.
+
+Если соединение оборвалось во время загрузки, автоматического повтора не будет.
+Вызовите метод ещё раз.

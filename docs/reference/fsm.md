@@ -1,41 +1,25 @@
-# FSM Reference
+# FSM
 
-Практический walkthrough: [FSM](../fsm.md).
-
-## `FSMContext`
+Руководство: [Диалоги (FSM)](../fsm.md).
 
 ::: aiomax2.fsm.FSMContext
     options:
       members_order: source
-      show_source: false
-
-## States
 
 ::: aiomax2.fsm.State
-    options:
-      show_source: false
 
 ::: aiomax2.fsm.StatesGroup
-    options:
-      show_source: false
 
-## Storage и strategy
+::: aiomax2.fsm.FSMStrategy
+
+## Хранилища
 
 ::: aiomax2.fsm.BaseStorage
     options:
       members_order: source
-      show_source: false
 
 ::: aiomax2.fsm.MemoryStorage
     options:
       members_order: source
-      show_source: false
 
 ::: aiomax2.fsm.StorageKey
-    options:
-      show_source: false
-
-::: aiomax2.fsm.FSMStrategy
-    options:
-      show_source: false
-

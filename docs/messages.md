@@ -1,156 +1,117 @@
 # Сообщения
 
-Используйте `Message` shortcuts внутри handlers и методы `Bot` там, где
-исходного сообщения нет.
+## Ответить в обработчике
 
-## Отправить сообщение
+```python
+from aiomax2 import F, Router
+from aiomax2.types import Message
+
+router = Router()
+
+
+@router.message(F.text == "привет")
+async def hello(message: Message) -> None:
+    await message.answer("Привет!")  # в тот же чат
+    await message.reply("Это ответ на ваше сообщение")  # с цитатой
+```
+
+Оба метода возвращают отправленное сообщение. Его можно изменить или удалить:
+
+```python
+@router.message(F.text == "отчёт")
+async def report(message: Message) -> None:
+    sent = await message.answer("Готовлю отчёт…")
+    await sent.edit_text("Отчёт готов")
+    await sent.delete()
+```
+
+## Написать первым
+
+Вне обработчика отправляйте сообщения через `Bot`. Укажите что-то одно: либо
+пользователя, либо чат.
 
 ```python
 from aiomax2 import Bot
 
 
-async def send_message(bot: Bot) -> None:
-    sent = await bot.send_message(
-        "Привет",
-        chat_id=123456,
-    )
-    print(sent.message_id)
+async def notify(bot: Bot) -> None:
+    await bot.send_message("Заказ отправлен", user_id=100)
+    await bot.send_message("Новая публикация", chat_id=-200)
 ```
 
-Нужно передать ровно один target: `chat_id` или `user_id`.
+## Параметры отправки
 
-В message handler target уже известен:
+| Параметр | Что делает |
+|---|---|
+| `text` | Текст до 4000 символов |
+| `format` | [Разметка](formatting.md): `TextFormat.HTML` или `TextFormat.MARKDOWN` |
+| `reply_markup` | [Клавиатура](keyboards.md) |
+| `attachments` | [Вложения](uploads.md) |
+| `notify` | `False` просит не присылать уведомление. В каналах не действует |
+| `disable_link_preview` | `True` отключает превью ссылок |
+
+## Изменить сообщение
+
+`edit_text()` и `bot.edit_message()` меняют только то, что вы передали. С
+вложениями, к которым относится и клавиатура, это работает так:
+
+| `attachments` | Результат |
+|---|---|
+| Не указан | Вложения и клавиатура остаются |
+| `[]` | Удаляются **все** вложения и клавиатура |
+| Список | Заменяет прежние вложения |
 
 ```python
-from aiomax2.types import Message
-
-
-@router.message()
-async def handler(message: Message) -> None:
-    sent = await message.answer("Привет")
-    print(sent.message_id)
+async def finish(bot: Bot, message_id: str) -> None:
+    await bot.edit_message(message_id, text="Готово", attachments=[])
 ```
 
-## Ответить на сообщение
-
-`reply()` создаёт MAX link типа `reply` на исходный `message_id`:
-
-```python
-@router.message()
-async def handler(message: Message) -> None:
-    await message.reply("Это ответ")
-```
-
-## Изменить и удалить
-
-```python
-@router.message()
-async def handler(message: Message) -> None:
-    sent = await message.answer("Черновик")
-    await sent.edit_text("Готово")
-    await sent.delete()
-```
-
-Low-level варианты:
-
-```python
-async def edit_and_delete(
-    bot: Bot,
-    message_id: str,
-    chat_id: int,
-) -> None:
-    await bot.edit_message(message_id, text="Готово", chat_id=chat_id)
-    await bot.delete_message(message_id, chat_id=chat_id)
-```
-
-`chat_id`/`user_id` в mutation methods дают встроенному limiter правильный
-target. Без target используется общий консервативный fallback bucket.
-
-!!! warning
-
-    При edit `attachments=None` и `reply_markup=None` означают «не передано» и
-    не удаляют существующие вложения. `attachments=[]` удаляет **все**
-    attachments, включая клавиатуру, изображения и файлы.
+Методы изменения и удаления возвращают `False`, если MAX отказал. Причину
+библиотека пишет в [лог](errors.md#false).
 
 ## Получить сообщения
 
 ```python
-async def read_messages(bot: Bot) -> None:
-    message = await bot.get_message("mid.123")
-
-    history = await bot.get_messages(
-        chat_id=123456,
-        count=50,
-        before=1_800_000_000,
-    )
-
-    selected = await bot.get_messages(
-        message_ids=["mid.1", "mid.2"],
-    )
-    print(message, history, selected)
+async def read(bot: Bot, chat_id: int) -> None:
+    latest = await bot.get_messages(chat_id=chat_id, count=50)
+    one = await bot.get_message("mid.123")
+    several = await bot.get_messages(message_ids=["mid.1", "mid.2"])
+    print(len(latest), one.text, len(several))
 ```
 
-`get_messages()` принимает ровно один источник: `chat_id` либо непустой
-`message_ids`.
-
-## HTML и Markdown
+История приходит от новых сообщений к старым, до 100 штук за раз. Чтобы
+получить следующую часть, передайте в `before` время самого старого из
+полученных:
 
 ```python
-from aiomax2 import TextFormat
-from aiomax2.types import Message
+from collections.abc import AsyncIterator
 
 
-async def send_formatted(message: Message) -> None:
-    await message.answer("<b>Готово</b>", format=TextFormat.HTML)
-    await message.answer("**Готово**", format=TextFormat.MARKDOWN)
+async def history(bot: Bot, chat_id: int) -> AsyncIterator[Message]:
+    before: int | None = None
+    while page := await bot.get_messages(chat_id=chat_id, before=before, count=100):
+        for message in page:
+            yield message
+        before = page[-1].timestamp
 ```
 
-`aiomax2` не переписывает разметку. Поддержанный MAX-синтаксис:
-[Форматирование](formatting.md).
+Время в MAX API измеряется в миллисекундах.
 
-## Attachment
+## Что есть в Message
 
-```python
-async def send_image(bot: Bot, message: Message) -> None:
-    image = await bot.upload_image("photo.png")
-    await message.answer("Фото", attachments=[image])
-```
-
-Для image, video, audio и file используйте helpers из
-[руководства по uploads](uploads.md).
-
-## Inline-клавиатура
-
-```python
-from aiomax2.utils import InlineKeyboardBuilder
-
-
-async def send_keyboard(message: Message) -> None:
-    keyboard = (
-        InlineKeyboardBuilder()
-        .callback(text="Да", payload="yes")
-        .callback(text="Нет", payload="no")
-        .adjust(2)
-        .as_markup()
-    )
-
-    await message.answer("Подтвердить?", reply_markup=keyboard)
-```
-
-Следующий шаг: [обработка callback](callbacks.md).
-
-## Полезные поля `Message`
-
-| Поле | Назначение |
+| Поле | Значение |
 |---|---|
-| `message.text` | Текст либо `None` |
-| `message.message_id` | ID либо `None`, если `body` отсутствует |
-| `message.chat_id` | ID группового чата/канала либо `None` |
-| `message.user_id` | Пользователь для текущего контекста |
-| `message.sender` | Отправитель либо `None` |
-| `message.recipient` | Полная модель получателя MAX |
-| `message.body.attachments` | Входящие attachments |
+| `text` | Текст или `None` |
+| `message_id` | ID сообщения |
+| `user_id` | ID собеседника |
+| `chat_id` | ID чата |
+| `sender` | Отправитель. У публикаций от имени канала — `None` |
+| `recipient.chat_type` | `dialog`, `chat` или `channel` |
+| `body.attachments` | [Вложения](uploads.md#incoming) |
+| `link` | Сообщение, на которое ответили или которое переслали |
+| `timestamp` | Время отправки в миллисекундах |
 
-Полные поля и signatures shortcuts: [Message Reference](reference/message.md).
-Все методы клиента: [Bot Reference](reference/bot.md).
+`body` равно `None`, если сообщение состоит только из пересланного. Тогда
+пусты `text` и `message_id`, а содержимое лежит в `link.message`.
 
+Полный список — в [справочнике типов](reference/types.md#messages).

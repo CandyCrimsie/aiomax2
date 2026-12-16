@@ -1,130 +1,77 @@
-# Миграция с aiogram 3.x
+# Миграция с aiogram
 
-Знакомые концепции намеренно сохраняют знакомые имена:
-
-| aiogram | aiomax2 | Примечание |
-|---|---|---|
-| `Bot` | `Bot` | MAX token отправляется без `Bearer` |
-| `Dispatcher` | `Dispatcher` | корневой router |
-| `Router` | `Router` | observers и вложенные routers |
-| `Command("start")` | `Command("start")` | добавляет `CommandObject` |
-| `F.text` | `F.text` | собственный небольшой expression engine |
-| `Message` | `Message` | реальные поля MAX; id хранится в `body.mid` |
-| `message.answer()` | `message.answer()` | выбирает MAX `chat_id` или `user_id` |
-| `FSMContext` | `FSMContext` | async storage API |
-| `State`, `StatesGroup` | те же имена | похожий декларативный стиль |
-
-## Простой handler
-
-aiogram:
+Роутеры, фильтры, middleware и FSM устроены почти так же, как в aiogram 3.
+Часто достаточно заменить импорты:
 
 ```python
-from aiogram import F, Router
-from aiogram.filters import Command
-from aiogram.types import Message
+from aiomax2 import F, Router  # было: aiogram
+from aiomax2.filters import Command  # было: aiogram.filters
+from aiomax2.types import Message  # было: aiogram.types
 
 router = Router()
 
 
 @router.message(Command("start"))
 async def start(message: Message) -> None:
-    await message.answer("Hello")
+    await message.answer("Привет!")
 ```
 
-aiomax2:
+Отличия начинаются там, где различаются сами платформы.
 
-```python
-from aiomax2 import F, Router
-from aiomax2.filters import Command
-from aiomax2.types import Message
+## Что заменить
 
-router = Router()
+| aiogram | aiomax2 |
+|---|---|
+| `message.chat.id` | `message.chat_id` |
+| `message.from_user` | `message.sender` |
+| `message.from_user.id` | `message.user_id` |
+| `message.reply_to_message` | `message.link` |
+| `message.photo`, `message.document` | `message.body.attachments` |
+| `callback.data` | `callback.payload` |
+| `callback.from_user` | `callback.user` |
+| `callback.answer("Текст")` | `callback.answer(notification="Текст")` |
+| `callback.message.edit_text(...)` | `callback.answer(text=...)` |
+| `bot.send_message(chat_id, text)` | `bot.send_message(text, chat_id=...)` |
+| `bot.send_photo(...)` | `upload_image()` и `attachments=[...]` |
+| `bot.set_my_commands(...)` | `bot.edit_my_commands(...)` |
+| `bot.set_webhook(url)` | `bot.subscribe(url)` |
+| `bot.delete_webhook()` | `bot.unsubscribe(url)` |
+| `parse_mode="HTML"` | `format="html"` |
+| `from aiogram.fsm.context import FSMContext` | `from aiomax2.fsm import FSMContext` |
 
+`message.message_id` — это строка, а не число.
 
-@router.message(Command("start"))
-async def start(message: Message) -> None:
-    await message.answer("Hello")
-```
+## На что обратить внимание
 
-Сходство заканчивается там, где различаются платформы.
+**Старт бота.** Нажатие кнопки запуска приходит событием
+[`bot_started`](events.md), а не сообщением `/start`. Туда же попадает параметр
+из ссылки.
 
-## Поля Message
+**ID пользователя и чата.** В личной переписке `chat_id` и `user_id` — разные
+числа. Чтобы написать человеку, передайте `user_id=`.
 
-```python
-# aiogram / Telegram
-chat_id = message.chat.id
-message_id = message.message_id
+**Редактирование.** Если не указать клавиатуру при изменении, она останется. В
+Telegram она пропадает. Чтобы убрать её, передайте `attachments=[]`.
 
-# aiomax2 / MAX
-chat_id = message.chat_id
-message_id = message.message_id  # удобное свойство поверх message.body.mid
-recipient = message.recipient
-```
+**Клавиатуры.** Есть только inline. Reply Keyboard, `ReplyKeyboardRemove` и
+`ForceReply` в MAX не существуют. `InlineKeyboardBuilder` понимает и знакомую
+запись `button(text=..., callback_data=...)`.
 
-В `aiomax2` нет искусственного `message.chat.id`. В диалоге target может быть
-представлен `recipient.user_id`, а в чате/канале — `recipient.chat_id`.
+**Форматирование.** `format` указывают в каждом вызове, общего значения для
+`Bot` нет. Markdown в MAX [свой](formatting.md).
 
-## Callback
+**Запуск.** Long Polling подходит только для разработки, на сервере нужен
+[Webhook](webhook.md).
 
-MAX-событие содержит `Callback` и иногда исходный `Message`. Router передаёт
-удобный `CallbackQuery`, но операция соответствует `POST /answers`, а не
-Telegram `answerCallbackQuery`:
+**Сертификаты.** Для подключения к MAX обычно нужны
+[сертификаты Минцифры](certificates.md).
 
-```python
-@router.callback_query(F.payload == "confirm")
-async def confirm(callback: CallbackQuery) -> None:
-    await callback.answer(notification="Подтверждено")
+## Чего пока нет
 
-
-@router.bot_started()
-async def started(event: BotStartedUpdate) -> None:
-    # MAX передаёт chat_id, user, optional payload и locale.
-    ...
-```
-
-## Клавиатуры
-
-На wire MAX использует attachment. Для знакомого DX можно использовать
-`InlineKeyboardBuilder` и convenience-параметр `reply_markup`:
-
-```python
-async def send_keyboard(message: Message) -> None:
-    builder = InlineKeyboardBuilder()
-    builder.button(text="OK", callback_data="confirm")
-    await message.answer("Выберите", reply_markup=builder.as_markup())
-```
-
-Это не Telegram Reply Keyboard: внутри всё равно создаётся MAX
-`inline_keyboard` attachment. Low-level вариант также сохранён:
-
-```python
-keyboard = InlineKeyboardAttachmentRequest(
-    payload=Keyboard(buttons=[[CallbackButton(text="OK", payload="confirm")]])
-)
-
-
-async def send_low_level_keyboard(message: Message) -> None:
-    await message.answer("Выберите", attachments=[keyboard])
-```
-
-Используйте реальные типы кнопок и payload MAX. Telegram Reply Keyboard,
-`ReplyKeyboardRemove` и `ForceReply` не эмулируются.
-
-## Events, которых нет в Telegram
-
-`bot_started`, `bot_stopped`, dialog muted/cleared/removed, comments и изменение
-прав администратора моделируются напрямую. Не пытайтесь преобразовывать их в
-похожие Telegram updates.
-
-## Запуск
-
-В aiogram polling часто используют и в production. MAX ограничивает Long
-Polling по скорости и хранению событий и рекомендует Webhook. Для production
-перенесите startup на FastAPI/aiohttp adapter и создайте подписку через
-`Bot.subscribe()`.
-
-## FSM и storage
-
-Объявление `StatesGroup` похоже, но встроенное `MemoryStorage` локально одному
-процессу. Для нескольких workers понадобится внешнее storage. Автоматической
-совместимости с aiogram Redis storage нет.
+- хранилища FSM в Redis: есть `MemoryStorage` и
+  [базовый класс](fsm.md) для своего;
+- `CallbackData`: вместо него поля
+  [`action` и `param`](keyboards.md);
+- `router.errors`: ошибки ловит [middleware](errors.md#middleware);
+- `dp.startup` и `dp.shutdown`: пишите код до и после запуска;
+- отправки через `return message.answer(...)`: методы вызывайте с `await`.

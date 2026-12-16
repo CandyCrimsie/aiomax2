@@ -1,46 +1,39 @@
-# Keyboards Reference
+# Клавиатуры
 
-Практическое руководство: [Inline-клавиатуры](../keyboards.md).
+Руководство: [Кнопки и callback](../keyboards.md).
 
-## Builder
+## InlineKeyboardBuilder
 
 ::: aiomax2.utils.InlineKeyboardBuilder
     options:
       members_order: source
-      show_source: false
+      show_root_heading: false
 
-## Keyboard models
+## Модели
 
-::: aiomax2.types.Keyboard
-    options:
-      show_source: false
+`as_markup()` возвращает `InlineKeyboardAttachmentRequest`. Клавиатуру можно
+собрать и вручную:
 
-::: aiomax2.types.InlineKeyboardAttachmentRequest
-    options:
-      show_source: false
+```python
+from aiomax2.types import CallbackButton, InlineKeyboardAttachmentRequest, Keyboard
 
-## Buttons
-
-| MAX type | Модель |
-|---|---|
-| `callback` | `CallbackButton` |
-| `link` | `LinkButton` |
-| `request_contact` | `RequestContactButton` |
-| `request_geo_location` | `RequestGeoLocationButton` |
-| `message` | `MessageButton` |
-| `open_app` | `OpenAppButton` |
-| `clipboard` | `ClipboardButton` |
+markup = InlineKeyboardAttachmentRequest(
+    payload=Keyboard(buttons=[[CallbackButton(text="Да", payload="yes")]])
+)
+```
 
 ::: aiomax2.types.attachments
     options:
       members:
+        - InlineKeyboardAttachmentRequest
+        - Keyboard
         - CallbackButton
         - LinkButton
+        - MessageButton
+        - ClipboardButton
         - RequestContactButton
         - RequestGeoLocationButton
-        - MessageButton
         - OpenAppButton
-        - ClipboardButton
       members_order: source
-      show_source: false
-
+      show_root_heading: false
+      show_root_toc_entry: false
