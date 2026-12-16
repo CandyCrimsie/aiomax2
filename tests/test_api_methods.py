@@ -162,6 +162,7 @@ async def test_high_level_methods_match_current_max_endpoint_shapes() -> None:
     )
     assert await bot.revoke_admin(100, 42)
     members = await bot.get_members(100, user_ids=[42], marker=5, count=20)
+    added = await bot.add_members(100, [42, 43])
     assert await bot.remove_member(100, 42, block=True)
     assert await bot.get_subscriptions() == []
     assert await bot.subscribe(
@@ -261,6 +262,10 @@ async def test_high_level_methods_match_current_max_endpoint_shapes() -> None:
         "user_id": 42,
         "block": True,
     }
+    assert added.success is True
+    assert find_call(transport.calls, "POST", "/chats/100/members")["json"] == {
+        "user_ids": [42, 43]
+    }
     assert find_call(transport.calls, "POST", "/subscriptions")["json"] == {
         "url": "https://bot.example/webhook",
         "secret": "secret",
@@ -290,7 +295,6 @@ async def test_high_level_methods_match_current_max_endpoint_shapes() -> None:
         "marker": 9,
         "types": ["message_created"],
     }
-    assert not hasattr(Bot, "add_members")
     await bot.close()
     assert transport.closed
 

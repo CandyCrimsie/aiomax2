@@ -1,15 +1,13 @@
 # Покрытие MAX API
 
-Покрытие повторно сверено 7 октября 2026 года с официальной OpenAPI-схемой
-`0.0.33` (`max-messenger/api-schema`, commit `1a4a502`; сам `schema.yaml`
-последний раз изменён в commit `5af13bd` от 17 сентября 2026 года) и живой
-документацией MAX. Behavioral audit выполнен также по официальному Go SDK
-ветки `v2`, commit `13264f8` (`v2.4.3`). Подробности и осознанные различия —
-в разделе [сверки с upstream](upstream-conformance.md).
+Покрытие повторно сверено 16 декабря 2026 года с официальной OpenAPI-схемой
+`0.0.34` (`max-messenger/api-schema`, commit `0016ff3`), живой документацией
+MAX и официальным Go SDK: ветки `v2` (commit `b85ecfb`) и `v3` (commit
+`1e40528`). Подробности и осознанные различия — в разделе
+[сверки с upstream](upstream-conformance.md).
 
-Версия и содержимое schema не изменились относительно предыдущей проверки:
-новых или удалённых paths, update discriminators, моделей и enum в репозитории
-schema нет. Живая документация содержит более свежие эксплуатационные
+Единственное изменение контракта в schema `0.0.34` относительно `0.0.33` —
+поле `code` в `SimpleQueryResult`. Живая документация содержит более свежие
 уточнения, перечисленные ниже.
 
 ## Методы
@@ -32,6 +30,7 @@ schema нет. Живая документация содержит более �
 | `GET /chats/{chatId}/members` | `get_members` | Поддерживается | `user_ids`, `marker`, `count`; возвращает marker |
 | `DELETE /chats/{chatId}/members` | `remove_member` | Поддерживается | Required `user_id`, optional `block` |
 | `GET /subscriptions` | `get_subscriptions` | Поддерживается | — |
+| `POST /chats/{chatId}/members` | `add_members` | Поддерживается | До 100 ID; возвращает `ModifyMembersResult`; с 9 сентября 2026 года метод ограничен на стороне MAX |
 | `POST /subscriptions` | `subscribe` | Поддерживается | URL, secret, `update_types` |
 | `DELETE /subscriptions` | `unsubscribe` | Поддерживается | URL передаётся query-параметром |
 | `POST /uploads` | `get_upload_url`, `upload_media` | Поддерживается | Multipart upload поддерживается; resumable upload helper пока отсутствует |
@@ -83,9 +82,14 @@ round-trip каждого discriminator покрыты tests. Неизвестн
 
 ## Расхождения schema и живой документации
 
-- Schema всё ещё содержит `POST /chats/{chatId}/members`, но документация
-  указывает удаление метода с 30 сентября 2026 года. `add_members` намеренно
-  отсутствует.
+- Документация сообщает, что с 9 сентября 2026 года работа
+  `POST /chats/{chatId}/members` ограничена. Schema об этом не упоминает.
+- Для каналов MAX больше не передаёт `user` в `bot_added` (с ноября 2026 года)
+  и `bot_removed` (с декабря 2026 года). В schema поле осталось, поэтому в
+  моделях оно optional.
+- Часть методов сообщает об ошибке через HTTP 200 и `success=false`. Методы
+  `Bot`, возвращающие `bool`, в этом случае возвращают `False` и пишут `code`
+  и `message` в лог уровня `WARNING`.
 - `bot_admin_permissions_changed` есть в schema и Webhook, но живая
   документация помечает его недоступным через Long Polling.
 - Живая документация предупреждает, что в ответах ещё могут встречаться
@@ -128,18 +132,15 @@ Resumable/chunked upload пока не реализован как отдель�
 - Удалённый `GET /chats` не имеет high-level compatibility method.
 - `DELETE /chats/{chatId}` не реализован: метод отсутствует в актуальной
   OpenAPI и документации MAX, несмотря на сохранённую реализацию в Go SDK v2.
-- `POST /chats/{chatId}/members` намеренно не реализован: OpenAPI `0.0.33`
-  и Go SDK v2 всё ещё содержат метод, но официальная документация MAX
-  сообщает о его удалении с 30 сентября 2026 года.
 - `Bot.request()` остаётся для диагностики и будущих endpoints, но наличие
   low-level request API не означает поддержку удалённых операций.
 
 ## Версия источников
 
-- MAX OpenAPI: `0.0.33`;
-- schema repository HEAD: `1a4a502fab096aa3a15d83d7ea95667ffb44d2ac`;
-- последняя правка `schema.yaml`: `5af13bddab6a16b991cbe2640c78d02e2a3047da`;
-- Go SDK v2: `13264f872c743f55dcf7a8dfce43a16a055b46ab` (`v2.4.3`);
+- MAX OpenAPI: `0.0.34`;
+- schema repository HEAD: `0016ff3b8cd54c3842b662c8a440eb87ed9cb2b1`;
+- Go SDK v2: `b85ecfb4115ddd29cf76cd267eecd399edddca68`;
+- Go SDK v3: `1e40528942fb8f28c049c0883ad2da2c4fc5c399`;
 - API host: `https://platform-api2.max.ru`;
 - token: чистое значение в `Authorization`, без `Bearer`;
-- дата ручной сверки: 7 октября 2026 года.
+- дата ручной сверки: 16 декабря 2026 года.

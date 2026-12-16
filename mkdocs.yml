@@ -60,6 +60,7 @@ nav:
       - Чаты и участники: chats.md
       - Комментарии: comments.md
       - Подписки: subscriptions.md
+      - Мини-приложения: web-apps.md
   - API Reference:
       - Bot: reference/bot.md
       - Dispatcher: reference/dispatcher.md

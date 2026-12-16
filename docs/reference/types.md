@@ -60,6 +60,14 @@
       members_order: source
       show_source: false
 
+## Mini apps
+
+::: aiomax2.types.web_app
+    options:
+      members: true
+      members_order: source
+      show_source: false
+
 ## API response models
 
 ::: aiomax2.types.api

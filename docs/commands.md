@@ -48,8 +48,26 @@ handler должен называться `command`:
 | `command.prefix` | `"/"` |
 | `command.command` | `"start"` |
 | `command.args` | `"123"` |
+| `command.params` | `()` |
+| `command.mention` | `None` |
 
 Без аргументов `command.args` равен `None`.
+
+## Параметры и упоминание бота
+
+Поддерживается и форма команд из официального Go SDK —
+`@bot /command:param1,param2 текст`:
+
+| Поле | Для `@my_bot /order:42,fast позвонить` |
+|---|---|
+| `command.command` | `"order"` |
+| `command.params` | `("42", "fast")` |
+| `command.args` | `"позвонить"` |
+| `command.mention` | `"my_bot"` |
+
+Упоминание и параметры необязательны. Если username бота уже известен (после
+`await bot.get_my_info()`), команды с упоминанием другого бота не подходят.
+Без этого вызова фильтр примет любое упоминание.
 
 ## Поддерживаемые настройки
 
@@ -65,7 +83,7 @@ Command("/start")
 ```
 
 Текущая реализация намеренно компактна. Она не поддерживает regexp-команды,
-bot mentions (`/start@bot`) или параметры aiogram вроде `ignore_mention` и
+Telegram-форму упоминания (`/start@bot`) или параметры aiogram вроде `ignore_mention` и
 `magic`. Эти возможности нельзя считать доступными в aiomax2.
 
 Команда должна быть непустой и не содержать whitespace. Аргументы пользователя

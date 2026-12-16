@@ -49,6 +49,13 @@ class MaxAPIError(Aiomax2Error):
         self.retry_after = retry_after
         super().__init__(f"MAX API error {status}: {message}")
 
+    @property
+    def code(self) -> str | None:
+        """Stable MAX error code such as ``chat.denied``, if one was returned."""
+
+        code = self.payload.get("code") if isinstance(self.payload, dict) else None
+        return code if isinstance(code, str) else None
+
 
 class BadRequestError(MaxAPIError):
     pass
@@ -80,6 +87,10 @@ class ServerError(MaxAPIError):
 
 class ValidationError(Aiomax2Error):
     """A local framework-level validation failed."""
+
+
+class InitDataError(ValidationError):
+    """Mini app ``initData`` is malformed, forged or too old."""
 
 
 class BotNotBoundError(Aiomax2Error):

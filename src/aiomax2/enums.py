@@ -94,6 +94,24 @@ class AttachmentType(StrEnum):
     LOCATION = "location"
 
 
+class VideoType(StrEnum):
+    VIDEO = "video"
+    VIDEO_MESSAGE = "video_message"
+
+
+class MarkupType(StrEnum):
+    STRONG = "strong"
+    EMPHASIZED = "emphasized"
+    MONOSPACED = "monospaced"
+    LINK = "link"
+    STRIKETHROUGH = "strikethrough"
+    UNDERLINE = "underline"
+    USER_MENTION = "user_mention"
+    HEADING = "heading"
+    HIGHLIGHTED = "highlighted"
+    QUOTE = "quote"
+
+
 class ButtonType(StrEnum):
     CALLBACK = "callback"
     LINK = "link"

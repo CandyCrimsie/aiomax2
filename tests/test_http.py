@@ -12,7 +12,7 @@ import pytest
 import pytest_asyncio
 from aiohttp import web
 
-from aiomax2 import Bot, InsecureTLSWarning
+from aiomax2 import Bot, InsecureTLSWarning, __version__
 from aiomax2.client import AiohttpSession, AsyncRateLimiter
 from aiomax2.exceptions import RateLimitError, RequestTimeoutError, UnauthorizedError
 
@@ -332,6 +332,9 @@ async def test_custom_session_with_ssl_disabled_gets_library_ssl_context(
         assert secure_context.check_hostname
         assert secure_context.verify_mode == ssl.CERT_REQUIRED
         assert captured["headers"]["Authorization"] == "token"
+        assert captured["headers"]["X-Max-Client-Name"] == "aiomax2"
+        assert captured["headers"]["X-Max-Client-Version"] == __version__
+        assert captured["headers"]["X-Max-Client-Runtime"].startswith("python3.")
         assert not external.closed
     finally:
         await external.close()
@@ -491,7 +494,8 @@ async def test_external_upload_request_uses_library_ssl_context(
 
         assert result == {"success": True}
         assert captured["ssl"] is secure_context
-        assert captured["headers"] is None
+        assert "Authorization" not in captured["headers"]
+        assert captured["headers"]["X-Max-Client-Name"] == "aiomax2"
     finally:
         await transport.close()
 

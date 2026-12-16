@@ -19,6 +19,18 @@ class Callback(MAXObject):
     payload: str | None = None
     user: User
 
+    @property
+    def action(self) -> str | None:
+        """Part of an ``action:param`` payload before the first colon."""
+
+        return self.payload.partition(":")[0] or None if self.payload else None
+
+    @property
+    def param(self) -> str | None:
+        """Part of an ``action:param`` payload after the first colon."""
+
+        return self.payload.partition(":")[2] or None if self.payload else None
+
     async def answer(
         self,
         *,

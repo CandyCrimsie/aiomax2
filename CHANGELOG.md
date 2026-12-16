@@ -6,6 +6,36 @@ Semantic Versioning с pre-release суффиксами.
 
 ## [Unreleased]
 
+### Исправлено
+
+- `bot_added` и `bot_removed` для каналов снова обрабатываются: MAX перестал
+  передавать в них `user`, из-за чего падал разбор всего пакета updates, а
+  Long Polling повторял один и тот же запрос. `user` в этих моделях теперь
+  может быть `None`;
+- повтор при `attachment.not.ready` срабатывает и тогда, когда MAX отвечает
+  HTTP 200 с `success=false`, например в `PUT /messages`.
+
+### Добавлено
+
+- `validate_init_data()` для проверки подписи данных мини-приложений и модели
+  `WebAppInitData`, `WebAppUser`, `WebAppChat`;
+- `Bot.add_members()` с подробным `ModifyMembersResult`;
+- код ошибки MAX: `SimpleQueryResult.code` и `MaxAPIError.code`;
+- команды вида `@bot /command:param1,param2 текст`: поля `params` и `mention`
+  в `CommandObject`, а также свойство `Bot.username`;
+- свойства `action` и `param` у callback для payload вида `action:param`;
+- `VideoAttachment.video_type`, `AudioAttachment.duration`, enums `VideoType`
+  и `MarkupType`;
+- заголовки `X-Max-Client-*` с версиями библиотеки и Python, как в
+  официальном Go SDK.
+
+### Изменено
+
+- методы `Bot`, возвращающие `bool`, пишут `code` и `message` отказа MAX в лог;
+- `/command:param` теперь подходит под `Command("command")`;
+- публичный API сверён с OpenAPI `0.0.34`, Go SDK v2 и v3 от 16 декабря
+  2026 года.
+
 ## [0.1.0] - 2026-10-07
 
 ### Исправлено

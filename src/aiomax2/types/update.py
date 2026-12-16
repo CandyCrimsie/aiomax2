@@ -101,14 +101,16 @@ class CommentRemovedUpdate(Update):
 class BotAddedToChatUpdate(Update):
     update_type: Literal["bot_added"] = "bot_added"
     chat_id: int
-    user: User
+    # MAX no longer sends the user for channels.
+    user: User | None = None
     is_channel: bool
 
 
 class BotRemovedFromChatUpdate(Update):
     update_type: Literal["bot_removed"] = "bot_removed"
     chat_id: int
-    user: User
+    # MAX no longer sends the user for channels.
+    user: User | None = None
     is_channel: bool
 
 

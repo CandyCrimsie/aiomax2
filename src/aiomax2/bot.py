@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import ssl
 import warnings
 from collections.abc import Mapping, Sequence
@@ -32,6 +33,7 @@ from aiomax2.types import (
     InlineKeyboardAttachmentRequest,
     Message,
     MessageList,
+    ModifyMembersResult,
     NewCommentBody,
     NewMessageBody,
     NewMessageLink,
@@ -48,6 +50,8 @@ from aiomax2.types import (
     VideoAttachmentRequest,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def _dump(value: BaseModel | Mapping[str, Any]) -> dict[str, Any]:
     if isinstance(value, BaseModel):
@@ -59,7 +63,21 @@ def _success(payload: Any) -> bool:
     if payload is None:
         return True
     result = SimpleQueryResult.model_validate(payload)
+    if not result.success:
+        # MAX reports some failures as HTTP 200. Methods returning ``bool``
+        # cannot expose the reason, so at least keep it in the log.
+        logger.warning(
+            "MAX rejected the operation: code=%s message=%s",
+            result.code,
+            result.message,
+        )
     return result.success
+
+
+def _is_attachment_not_ready(payload: Any) -> bool:
+    return (
+        isinstance(payload, Mapping) and payload.get("code") == "attachment.not.ready"
+    )
 
 
 def _with_reply_markup(
@@ -158,6 +176,12 @@ class Bot:
     def id(self) -> int | None:
         return self._me.user_id if self._me is not None else None
 
+    @property
+    def username(self) -> str | None:
+        """Bot username, known after the first ``get_my_info()`` call."""
+
+        return self._me.username if self._me is not None else None
+
     async def __aenter__(self) -> Bot:
         await self.transport.open()
         return self
@@ -211,28 +235,27 @@ class Bot:
         user_id: int | None = None,
         **kwargs: Any,
     ) -> Any:
-        """Retry only MAX's explicit, safe ``attachment.not.ready`` response."""
+        """Retry only MAX's explicit, safe ``attachment.not.ready`` response.
+
+        Depending on the endpoint MAX reports it as HTTP 400 or as HTTP 200
+        with ``success=false``.
+        """
 
         retry_index = 0
         while True:
             await self._acquire_target_limit(chat_id=chat_id, user_id=user_id)
+            can_retry = attachments_present and retry_index < self.attachment_retries
             try:
-                return await self.request(method, path, **kwargs)
+                payload = await self.request(method, path, **kwargs)
             except BadRequestError as error:
-                code = (
-                    error.payload.get("code")
-                    if isinstance(error.payload, Mapping)
-                    else None
-                )
-                if (
-                    not attachments_present
-                    or code != "attachment.not.ready"
-                    or retry_index >= self.attachment_retries
-                ):
+                if not can_retry or not _is_attachment_not_ready(error.payload):
                     raise
-                delay = self.attachment_retry_base_delay * (2**retry_index)
-                retry_index += 1
-                await asyncio.sleep(delay)
+            else:
+                if not can_retry or not _is_attachment_not_ready(payload):
+                    return payload
+            delay = self.attachment_retry_base_delay * (2**retry_index)
+            retry_index += 1
+            await asyncio.sleep(delay)
 
     async def get_my_info(self) -> BotInfo:
         result = BotInfo.model_validate(await self.request("GET", "/me"))
@@ -358,6 +381,26 @@ class Bot:
                 "GET",
                 f"/chats/{chat_id}/members",
                 params={"user_ids": user_ids, "marker": marker, "count": count},
+            )
+        )
+
+    async def add_members(
+        self, chat_id: int, user_ids: Sequence[int]
+    ) -> ModifyMembersResult:
+        """Add up to 100 users to a group chat.
+
+        MAX has restricted this method since 9 September 2026. Check
+        ``success``, ``code`` and ``failed_user_details`` of the result: users
+        can be rejected individually, for example by their privacy settings.
+        """
+
+        if not 1 <= len(user_ids) <= 100:
+            raise ValidationError("pass from 1 to 100 user_ids")
+        return ModifyMembersResult.model_validate(
+            await self.request(
+                "POST",
+                f"/chats/{chat_id}/members",
+                json={"user_ids": list(user_ids)},
             )
         )
 
@@ -554,6 +597,13 @@ class Bot:
         after: int | None = None,
         count: int | None = None,
     ) -> list[Message]:
+        """Get messages of a chat or messages with the given ids.
+
+        MAX names the ``from``/``to`` bounds in reverse chronological order:
+        ``from_time`` is the upper (newer) bound and ``to_time`` is the lower
+        (older) one. The values are passed to the API as is.
+        """
+
         if (chat_id is None) == (not message_ids):
             raise ValidationError("pass exactly one of chat_id or message_ids")
         result = MessageList.model_validate(

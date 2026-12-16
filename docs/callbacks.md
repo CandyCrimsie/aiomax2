@@ -77,6 +77,19 @@ router.callback_query is router.message_callback
 async def admin_confirm(callback: CallbackQuery) -> None: ...
 ```
 
+## Payload с параметром
+
+Для payload вида `действие:параметр` есть готовые свойства `action` и `param`:
+
+```python
+# Кнопка: payload="delete:42"
+@router.callback_query(F.action == "delete")
+async def delete_item(callback: CallbackQuery) -> None:
+    await callback.answer(text=f"Удалено: {callback.param}")
+```
+
+Строка делится по первому двоеточию. Без параметра `param` равен `None`.
+
 ## Варианты ответа
 
 Изменить сообщение:
@@ -125,7 +138,7 @@ async def inspect_result(bot: Bot, callback: CallbackQuery) -> None:
         text="Готово",
     )
 
-    print(result.success, result.message)
+    print(result.success, result.code, result.message)
 ```
 
 ## Notification-only

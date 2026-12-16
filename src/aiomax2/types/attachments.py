@@ -57,11 +57,16 @@ class VideoAttachment(BaseAttachment):
     width: int | None = None
     height: int | None = None
     duration: int | None = None
+    # Known values are listed in enums.VideoType. Reported by the Go SDK, but
+    # absent from OpenAPI 0.0.34.
+    video_type: str | None = None
 
 
 class AudioAttachment(BaseAttachment):
     type: Literal["audio"] = "audio"
     payload: MediaAttachmentPayload
+    # Reported by the Go SDK, but absent from OpenAPI 0.0.34.
+    duration: int | None = None
     transcription: str | None = None
 
 

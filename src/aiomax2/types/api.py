@@ -12,6 +12,7 @@ from .user import BotCommand, ChatAdmin, ChatMember
 class SimpleQueryResult(MAXObject):
     success: bool
     message: str | None = None
+    code: str | None = None
 
 
 class SendMessageResult(MAXObject):

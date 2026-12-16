@@ -1,11 +1,11 @@
 # Сверка с официальной реализацией MAX
 
-Аудит выполнен 7 октября 2026 года по двум upstream-источникам:
+Аудит выполнен 16 декабря 2026 года по upstream-источникам:
 
-- OpenAPI `0.0.33`, repository HEAD `1a4a502fab096aa3a15d83d7ea95667ffb44d2ac`
-  (`schema.yaml` — `5af13bddab6a16b991cbe2640c78d02e2a3047da`);
-- официальный Go SDK, ветка `v2`, commit
-  `13264f872c743f55dcf7a8dfce43a16a055b46ab` (`v2.4.3`).
+- OpenAPI `0.0.34`, repository HEAD `0016ff3b8cd54c3842b662c8a440eb87ed9cb2b1`;
+- официальный Go SDK, ветка `v2`, commit `b85ecfb4115ddd29cf76cd267eecd399edddca68`;
+- официальный Go SDK, ветка `v3` (release candidate), commit `1e40528942fb8f28c049c0883ad2da2c4fc5c399`;
+- [история изменений API](https://dev.max.ru/docs-api/changelog-api/).
 
 Wire contract определяется актуальной OpenAPI и воспроизводимым поведением
 MAX. Go SDK используется как behavioral reference: для request construction,
@@ -31,12 +31,8 @@ updates, uploads, errors и retries. Он не задаёт архитектур
 - `GET /chats` отсутствует в актуальной OpenAPI и текущем Go SDK v2.
   Официальная документация сообщает, что метод больше не поддерживается
   с июня 2026 года.
-- `DELETE /chats/{chatId}` всё ещё присутствует в официальном Go SDK v2,
-  но отсутствует в актуальной OpenAPI и документации MAX.
-- `POST /chats/{chatId}/members` всё ещё присутствует в OpenAPI `0.0.33`
-  и официальном Go SDK v2, однако официальная документация MAX сообщает
-  об удалении метода с 30 сентября 2026 года. Поэтому `add_members`
-  намеренно не реализован.
+- `DELETE /chats/{chatId}` и `PATCH /me` присутствуют в Go SDK v2, но
+  отсутствуют в актуальной OpenAPI и удалены из Go SDK v3.
 - Поля Webhook-подписки `version` и `self_signed_cert` всё ещё присутствуют
   в Go SDK v2, но отсутствуют в актуальной OpenAPI. `aiomax2` их не отправляет.
 - Поле `BotInfo.is_official` присутствует в Go SDK v2, но отсутствует
@@ -53,9 +49,17 @@ updates, uploads, errors и retries. Он не задаёт архитектур
   `aiomax2` сохраняет исходные typed update models. Для FSM callback actor
   берётся из `callback.user`, а не из recipient исходного сообщения: это
   пользователь, фактически нажавший кнопку.
-- `bot_admin_permissions_changed` присутствует в актуальной OpenAPI и
-  Webhook, но отсутствует в текущем Go `UpdateType` и пока недоступен через
-  Long Polling. Событие поддерживается по контракту OpenAPI.
+- `bot_admin_permissions_changed` присутствует в актуальной OpenAPI,
+  Webhook и Go SDK v3, но пока недоступен через Long Polling.
+- `VideoAttachment.video_type` есть только в Go SDK v2, а
+  `AudioAttachment.duration` — в Go SDK v2 и v3. В OpenAPI их нет, поэтому
+  оба поля optional.
+- `validate_init_data()` проверяет подпись до разбора содержимого и, как
+  требует документация MAX, отклоняет повторяющиеся параметры. Go SDK
+  принимает первый из нескольких `hash`.
+- Как и Go SDK, `aiomax2` передаёт заголовки `X-Max-Client-Name`,
+  `X-Max-Client-Version` и `X-Max-Client-Runtime` с названием и версией
+  библиотеки и версией Python.
 - Client-side rate limiting, строгий TLS, typed exception hierarchy и
   bounded `attachment.not.ready` retry — дополнительные защитные свойства
   Python-клиента, не меняющие wire contract MAX.

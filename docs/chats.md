@@ -63,8 +63,23 @@ async def selected_members(bot: Bot, chat_id: int) -> None:
     print(page.members)
 ```
 
-Текущий MAX API не предоставляет поддерживаемый метод добавления участников;
-`aiomax2` не возвращает удалённый endpoint как compatibility helper.
+Добавить до 100 пользователей в групповой чат (не в канал):
+
+```python
+async def add_members(bot: Bot, chat_id: int) -> None:
+    result = await bot.add_members(chat_id, [100, 200])
+    if not result.success:
+        print(result.code, result.message)
+    for failure in result.failed_user_details or []:
+        print(failure.error_code, failure.user_ids)
+```
+
+Боту нужно право `add_remove_members`.
+
+!!! warning
+
+    С 9 сентября 2026 года MAX ограничил работу этого метода. Условия
+    ограничения в документации не описаны, поэтому всегда проверяйте результат.
 
 ## Собственное участие бота
 

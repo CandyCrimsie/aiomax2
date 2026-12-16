@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json as json_module
+import platform
 import random
 import ssl
 import warnings
@@ -30,6 +31,19 @@ from .rate_limiter import AsyncRateLimiter
 
 DEFAULT_API_URL = "https://platform-api2.max.ru"
 IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _client_info_headers() -> dict[str, str]:
+    """Identify the library to MAX the same way its official SDKs do."""
+
+    # Imported lazily: the package root imports this module.
+    from aiomax2 import __version__
+
+    return {
+        "X-Max-Client-Name": "aiomax2",
+        "X-Max-Client-Version": __version__,
+        "X-Max-Client-Runtime": f"python{platform.python_version()}",
+    }
 
 
 class AiohttpSession:
@@ -67,6 +81,7 @@ class AiohttpSession:
         self.max_retries = max_retries
         self.verify_ssl = verify_ssl
         self.rate_limiter = AsyncRateLimiter(rate_limit)
+        self._client_info_headers = _client_info_headers()
         self._client_timeout = aiohttp.ClientTimeout(total=self.timeout)
         self._provided_session = session
         self._session = session
@@ -173,7 +188,7 @@ class AiohttpSession:
             request_timeout = self._client_timeout
         else:
             request_timeout = timeout
-        request_headers = {
+        request_headers = self._client_info_headers | {
             key: value
             for key, value in (headers or {}).items()
             if key.casefold() != "authorization"
@@ -259,7 +274,9 @@ class AiohttpSession:
             filename=filename,
             content_type=content_type or "application/octet-stream",
         )
-        headers = {"Authorization": self.token} if authorization else None
+        headers = dict(self._client_info_headers)
+        if authorization:
+            headers["Authorization"] = self.token
         try:
             async with session.post(
                 url,

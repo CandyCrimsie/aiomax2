@@ -105,6 +105,7 @@ from .update import (
     parse_update,
 )
 from .user import BotCommand, BotInfo, ChatAdmin, ChatMember, User, UserWithPhoto
+from .web_app import WebAppChat, WebAppInitData, WebAppUser
 
 # Resolve the only cross-module model forward reference.
 Chat.model_rebuild(_types_namespace={"Message": Message})
@@ -215,5 +216,8 @@ __all__ = (
     "VideoAttachmentRequest",
     "VideoThumbnail",
     "VideoUrls",
+    "WebAppChat",
+    "WebAppInitData",
+    "WebAppUser",
     "parse_update",
 )

@@ -114,13 +114,18 @@ from aiomax2.types import BotAddedToChatUpdate, BotRemovedFromChatUpdate
 
 @router.bot_added()
 async def bot_added(update: BotAddedToChatUpdate) -> None:
-    print(update.chat_id, update.user.user_id, update.is_channel)
+    # Для каналов MAX не передаёт user
+    user_id = update.user.user_id if update.user is not None else None
+    print(update.chat_id, user_id, update.is_channel)
 
 
 @router.bot_removed()
 async def bot_removed(update: BotRemovedFromChatUpdate) -> None:
-    print(update.chat_id, update.user.user_id, update.is_channel)
+    print(update.chat_id, update.is_channel)
 ```
+
+Поле `user` в этих двух событиях равно `None` для каналов: MAX перестал
+передавать его в `bot_added` с ноября, а в `bot_removed` с декабря 2026 года.
 
 ## Участники чата
 
