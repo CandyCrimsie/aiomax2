@@ -56,14 +56,42 @@ async def like(callback: CallbackQuery) -> None:
     await callback.answer(text="Спасибо за оценку!", notification="Учтено")
 ```
 
-Клавиатура при этом остаётся на месте. Чтобы её убрать, передайте
-`attachments=[]`. Вместе с ней удалятся и остальные вложения.
+Клавиатура при этом остаётся на месте. Как её убрать, описано ниже.
 
 !!! note "Уведомление без текста"
 
     При проверке на реальном MAX ответ с одним `notification` принимался
     сервером, но на экране мог не появиться. Если сообщение важно, меняйте
     `text`.
+
+### Убрать клавиатуру { #remove }
+
+Удалять сообщение для этого не нужно. Измените его и передайте
+`attachments=[]`:
+
+```python
+@router.callback_query(F.action == "rate")
+async def rated(callback: CallbackQuery) -> None:
+    await callback.answer(text=f"Ваша оценка: {callback.param}", attachments=[])
+```
+
+То же работает и с `edit_text()`. После него всё равно ответьте на нажатие,
+иначе MAX будет считать, что бот не отреагировал:
+
+```python
+@router.callback_query(F.action == "rate")
+async def rated_with_edit(callback: CallbackQuery) -> None:
+    if callback.message is not None:
+        await callback.message.edit_text("Спасибо за оценку!", attachments=[])
+    await callback.answer()
+```
+
+!!! warning "`reply_markup=None` не убирает клавиатуру"
+
+    `reply_markup=None` означает «клавиатуру не трогать», и она остаётся на
+    месте. Убирает её только `attachments=[]`. Вместе с клавиатурой удаляются
+    и остальные вложения сообщения: картинку или файл, которые нужно
+    сохранить, передайте в `attachments` заново.
 
 Чтобы отправить новое сообщение, а не менять старое, используйте
 `callback.message`:

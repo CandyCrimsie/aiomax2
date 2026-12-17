@@ -678,6 +678,12 @@ class Bot:
         chat_id: int | None = None,
         user_id: int | None = None,
     ) -> bool:
+        """Edit a message.
+
+        ``reply_markup=None`` leaves the current keyboard in place. Pass
+        ``attachments=[]`` to remove the keyboard together with all other
+        attachments.
+        """
         merged_attachments = _with_reply_markup(attachments, reply_markup)
         body = NewMessageBody(
             text=text,

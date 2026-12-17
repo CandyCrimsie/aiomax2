@@ -61,6 +61,21 @@ async def notify(bot: Bot) -> None:
 | `[]` | Удаляются **все** вложения и клавиатура |
 | Список | Заменяет прежние вложения |
 
+!!! warning "`reply_markup=None` не убирает клавиатуру"
+
+    `reply_markup=None` означает «клавиатуру не трогать»: поле `attachments`
+    не отправляется, и MAX оставляет вложения как были. Чтобы убрать
+    клавиатуру, передайте `attachments=[]`:
+
+    ```python
+    async def close_keyboard(message: Message) -> None:
+        await message.edit_text("Спасибо!", attachments=[])  # клавиатуры нет
+        await message.edit_text("Спасибо!", reply_markup=None)  # клавиатура осталась
+    ```
+
+    Если в сообщении есть картинка или файл, которые нужно сохранить, передайте
+    их в `attachments` заново.
+
 ```python
 async def finish(bot: Bot, message_id: str) -> None:
     await bot.edit_message(message_id, text="Готово", attachments=[])

@@ -255,6 +255,12 @@ class Message(MAXObject):
         notify: bool | None = None,
         format: TextFormat | str | None = None,
     ) -> bool:
+        """Edit this message.
+
+        ``reply_markup=None`` leaves the current keyboard in place. Pass
+        ``attachments=[]`` to remove the keyboard together with all other
+        attachments.
+        """
         if self.message_id is None:
             raise ValidationError("cannot edit a message without body.mid")
         return await self.require_bot().edit_message(
