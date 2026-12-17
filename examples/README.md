@@ -45,11 +45,18 @@ python examples/basic_bot.py
 
 ## Webhook
 
+`MAX_WEBHOOK_BASE_URL` — публичный HTTPS-адрес на порту 443: его получит MAX.
+Приложение слушает `127.0.0.1:8000` (меняется через `WEBHOOK_HOST` и
+`WEBHOOK_PORT`), а HTTPS принимает обратный прокси и передаёт запросы туда.
+
 ```bash
 export MAX_WEBHOOK_BASE_URL="https://bot.example.ru"
 export MAX_WEBHOOK_SECRET="случайная-строка-из-латинских-букв"
-uvicorn examples.fastapi_webhook:app --host 127.0.0.1 --port 8000
+python examples/fastapi_webhook.py
 ```
+
+Как настроить домен, прокси и сертификат, описано в
+[документации](https://candycrimsie.github.io/aiomax2/webhook/).
 
 Пока подписка активна, Long Polling не работает. Как её удалить, описано в
 [документации](https://candycrimsie.github.io/aiomax2/polling/).

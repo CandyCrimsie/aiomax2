@@ -3,11 +3,45 @@
 При Webhook MAX сам присылает события на ваш сервер. Это основной способ для
 рабочего бота.
 
+## Как это устроено { #how-it-works }
+
+В настройке участвуют два разных адреса. Их легко перепутать:
+
+1. **Публичный адрес** — `https://bot.example.ru/webhook`. Его знает MAX и
+   отправляет на него события. Вы сообщаете его MAX один раз через
+   `bot.subscribe()`.
+2. **Внутренний адрес** — `127.0.0.1:8000`. На нём ваше приложение слушает
+   запросы на самом сервере. MAX о нём ничего не знает.
+
+Между ними стоит обратный прокси (Caddy, nginx). Он принимает HTTPS на порту
+443 и передаёт запросы приложению:
+
+```text
+MAX ──HTTPS──▶ bot.example.ru:443 ──▶ Caddy / nginx ──HTTP──▶ 127.0.0.1:8000 ──▶ aiomax2
+               (публичный адрес)                              (внутренний адрес)
+```
+
+| Что | Пример | Где указывается |
+| --- | --- | --- |
+| Домен | `https://bot.example.ru` | переменная `MAX_WEBHOOK_BASE_URL`, DNS-запись, настройки прокси |
+| Путь | `/webhook` | `WEBHOOK_PATH` в коде, одинаковый для `subscribe()` и `webhook_router()` |
+| Публичный порт | `443` | не указывается: в адресе `https://` он подразумевается |
+| Внутренний адрес и порт | `127.0.0.1:8000` | переменные `WEBHOOK_HOST` и `WEBHOOK_PORT`, настройки прокси |
+| Секрет | случайная строка | переменная `MAX_WEBHOOK_SECRET` |
+
+Библиотека сама не выбирает ни домен, ни порт. Домен вы передаёте в
+`bot.subscribe()`, а адрес и порт приложения — веб-серверу Uvicorn при запуске.
+
 ## Что понадобится { #https }
 
-- домен и HTTPS на порту **443**: другие порты MAX не поддерживает;
+- домен, DNS-запись которого (A-запись) указывает на IP вашего сервера;
+- HTTPS на порту **443**: другие порты MAX не поддерживает, поэтому адрес вида
+  `https://bot.example.ru:8443` не подойдёт;
 - сертификат от доверенного центра или Минцифры, самоподписанный не подойдёт;
 - полная цепочка сертификатов, выданных на ваш домен.
+
+Бесплатный сертификат Let's Encrypt подходит. Caddy получает и продлевает его
+сам.
 
 ## Приложение
 
@@ -18,14 +52,22 @@ import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+import uvicorn
 from fastapi import FastAPI
 
 from aiomax2 import Bot, Dispatcher
 from aiomax2.filters import Command
 from aiomax2.types import Message
 
+# Публичный адрес: его MAX получит в bot.subscribe().
+PUBLIC_URL = os.environ["MAX_WEBHOOK_BASE_URL"].rstrip("/")
+WEBHOOK_PATH = "/webhook"
+WEBHOOK_URL = PUBLIC_URL + WEBHOOK_PATH  # https://bot.example.ru/webhook
 SECRET = os.environ["MAX_WEBHOOK_SECRET"]
-URL = os.environ["MAX_WEBHOOK_BASE_URL"].rstrip("/") + "/webhook"
+
+# Внутренний адрес: здесь приложение слушает запросы на сервере.
+HOST = os.environ.get("WEBHOOK_HOST", "127.0.0.1")
+PORT = int(os.environ.get("WEBHOOK_PORT", "8000"))
 
 bot = Bot(os.environ["MAX_BOT_TOKEN"])
 dp = Dispatcher()
@@ -38,8 +80,9 @@ async def start(message: Message) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    # Сообщаем MAX, куда присылать события.
     await bot.subscribe(
-        URL,
+        WEBHOOK_URL,
         secret=SECRET,
         update_types=dp.resolve_used_update_types(),
     )
@@ -49,13 +92,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 
 app = FastAPI(lifespan=lifespan)
-app.include_router(dp.webhook_router("/webhook", bot=bot, secret=SECRET))
+# Принимаем события по пути /webhook.
+app.include_router(dp.webhook_router(WEBHOOK_PATH, bot=bot, secret=SECRET))
+
+if __name__ == "__main__":
+    uvicorn.run(app, host=HOST, port=PORT)
 ```
 
 Что здесь происходит:
 
-- `bot.subscribe()` сообщает MAX адрес и нужные типы событий.
-- `dp.webhook_router()` принимает запросы по пути `/webhook`.
+- `bot.subscribe()` при запуске сообщает MAX публичный адрес и нужные типы
+  событий.
+- `dp.webhook_router()` принимает POST-запросы по пути `/webhook`.
+- `uvicorn.run()` запускает веб-сервер на `HOST:PORT`.
 - `SECRET` подтверждает, что запрос пришёл от MAX. Остальные запросы получат
   ответ 403.
 
@@ -63,22 +112,138 @@ app.include_router(dp.webhook_router("/webhook", bot=bot, secret=SECRET))
 
 ## Запуск
 
-```bash
-export MAX_BOT_TOKEN="ваш-токен"
-export MAX_WEBHOOK_BASE_URL="https://bot.example.ru"
-export MAX_WEBHOOK_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+Задайте переменные окружения и запустите приложение на сервере:
 
+=== "Linux и macOS"
+
+    ```bash
+    export MAX_BOT_TOKEN="ваш-токен"
+    export MAX_WEBHOOK_BASE_URL="https://bot.example.ru"
+    export MAX_WEBHOOK_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+
+    python main.py
+    ```
+
+=== "Windows (PowerShell)"
+
+    ```powershell
+    $env:MAX_BOT_TOKEN = "ваш-токен"
+    $env:MAX_WEBHOOK_BASE_URL = "https://bot.example.ru"
+    $env:MAX_WEBHOOK_SECRET = python -c "import secrets; print(secrets.token_urlsafe(32))"
+
+    python main.py
+    ```
+
+Приложение запустится на `127.0.0.1:8000`, то есть будет доступно только с
+этого же сервера. Так и нужно: снаружи к нему обращается прокси. Другой адрес
+или порт задайте переменными `WEBHOOK_HOST` и `WEBHOOK_PORT`.
+
+Вместо `python main.py` можно запустить Uvicorn напрямую. Тогда адрес и порт
+передаются в командной строке, а блок `if __name__ == "__main__"` не нужен:
+
+```bash
 uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-Принимать HTTPS и передавать запросы приложению должен обратный прокси.
-Например, Caddy сам получит сертификат:
+Секрет должен оставаться одинаковым между перезапусками и во всех процессах.
+Сгенерируйте его один раз и сохраните, например, в файле `.env` или в
+настройках сервиса.
 
-```caddyfile
-bot.example.ru {
-    reverse_proxy 127.0.0.1:8000
-}
+### Прокси с HTTPS
+
+Прокси принимает запросы на `bot.example.ru:443` и передаёт их на внутренний
+адрес. Адрес в настройках прокси должен совпадать с `HOST:PORT` приложения.
+
+=== "Caddy"
+
+    Caddy сам получит сертификат для домена. Файл `/etc/caddy/Caddyfile`:
+
+    ```caddyfile
+    bot.example.ru {
+        reverse_proxy 127.0.0.1:8000
+    }
+    ```
+
+=== "nginx"
+
+    Сертификат нужно получить отдельно, например через certbot:
+
+    ```nginx
+    server {
+        listen 443 ssl;
+        server_name bot.example.ru;
+
+        ssl_certificate     /etc/letsencrypt/live/bot.example.ru/fullchain.pem;
+        ssl_certificate_key /etc/letsencrypt/live/bot.example.ru/privkey.pem;
+
+        location /webhook {
+            proxy_pass http://127.0.0.1:8000;
+        }
+    }
+    ```
+
+    Указывайте `fullchain.pem`, а не `cert.pem`: MAX нужна полная цепочка.
+
+### Без прокси
+
+Uvicorn умеет принимать HTTPS сам. Тогда он должен слушать все адреса на
+порту 443 и получить файлы сертификата:
+
+```bash
+uvicorn main:app --host 0.0.0.0 --port 443 \
+    --ssl-certfile /etc/letsencrypt/live/bot.example.ru/fullchain.pem \
+    --ssl-keyfile /etc/letsencrypt/live/bot.example.ru/privkey.pem
 ```
+
+На Linux порт 443 доступен только с правами root. Обновлять сертификат и
+перезапускать приложение придётся самостоятельно, поэтому прокси удобнее.
+
+### В Docker
+
+Внутри контейнера приложение должно слушать `0.0.0.0`, иначе запросы извне
+контейнера до него не дойдут:
+
+```bash
+docker run -e WEBHOOK_HOST=0.0.0.0 -p 127.0.0.1:8000:8000 ... my-bot
+```
+
+`-p 127.0.0.1:8000:8000` открывает порт только для прокси на этом же сервере.
+
+### Разработка на своём компьютере
+
+MAX не может достучаться до `localhost`. Для разработки проще использовать
+[Long Polling](polling.md). Если нужен именно Webhook, временный публичный
+HTTPS-адрес дадут туннели вроде cloudflared или ngrok. Этот адрес и укажите в
+`MAX_WEBHOOK_BASE_URL`, а туннель направьте на `127.0.0.1:8000`.
+
+## Проверка
+
+1. Откройте в браузере `https://bot.example.ru/webhook`. Ответ
+   `{"detail":"Method Not Allowed"}` означает, что прокси, сертификат и
+   приложение работают: MAX присылает POST-запросы, а браузер отправил GET.
+2. Проверьте подписку:
+
+    ```python
+    async def show_subscriptions(bot: Bot) -> None:
+        for subscription in await bot.get_subscriptions():
+            print(subscription.url, subscription.update_types)
+    ```
+
+    В списке должен быть ваш адрес `https://bot.example.ru/webhook`.
+
+3. Напишите боту `/start`. В журнале Uvicorn появится строка
+   `"POST /webhook HTTP/1.1" 200`.
+
+### Частые ошибки
+
+| Что видно | Причина |
+| --- | --- |
+| `ValidationError: webhook subscription URL must use https://` | В `MAX_WEBHOOK_BASE_URL` указан `http://` или адрес без схемы |
+| Браузер не открывает адрес или ругается на сертификат | Не настроены DNS, прокси или сертификат. MAX тоже не сможет подключиться |
+| В браузере `404 Not Found` | Путь в адресе подписки не совпадает с `WEBHOOK_PATH` или прокси передаёт не тот путь |
+| В браузере `502 Bad Gateway` | Приложение не запущено или слушает не тот адрес и порт, что указан в прокси |
+| В журнале `403 Forbidden` | Приложение запущено с другим секретом, чем при подписке |
+| Подписка есть, но запросов нет | Адрес с портом, отличным от 443, или самоподписанный сертификат |
 
 ## Отвечайте быстро
 
@@ -104,20 +269,15 @@ MAX ждёт ответ **30 секунд**. Если не дождётся ил
 ## Управление подпиской
 
 ```python
-async def show_subscriptions(bot: Bot) -> None:
-    for subscription in await bot.get_subscriptions():
-        print(subscription.url, subscription.update_types)
-
-
 async def switch_off(bot: Bot) -> None:
-    await bot.unsubscribe(URL)
+    await bot.unsubscribe(WEBHOOK_URL)
 ```
 
 Пока подписка активна, [Long Polling](polling.md) не работает. Для разработки
 удобнее завести второго бота.
 
 Если добавили обработчик нового типа событий, подпишитесь заново: список типов
-хранится на стороне MAX.
+хранится на стороне MAX. В примере выше это происходит при каждом запуске.
 
 ## Другой веб-фреймворк
 

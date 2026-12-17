@@ -2,6 +2,7 @@ import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+import uvicorn
 from fastapi import FastAPI
 
 from aiomax2 import Bot, Dispatcher, Router
@@ -12,6 +13,10 @@ WEBHOOK_PATH = "/webhook"
 MAX_WEBHOOK_BASE_URL = os.environ["MAX_WEBHOOK_BASE_URL"].rstrip("/")
 MAX_WEBHOOK_SECRET = os.environ["MAX_WEBHOOK_SECRET"]
 WEBHOOK_URL = f"{MAX_WEBHOOK_BASE_URL}{WEBHOOK_PATH}"
+
+# Where the app listens on the server; the reverse proxy forwards here.
+WEBHOOK_HOST = os.environ.get("WEBHOOK_HOST", "127.0.0.1")
+WEBHOOK_PORT = int(os.environ.get("WEBHOOK_PORT", "8000"))
 
 bot = Bot(os.environ["MAX_BOT_TOKEN"])
 dispatcher = Dispatcher()
@@ -48,3 +53,6 @@ app.include_router(
         secret=MAX_WEBHOOK_SECRET,
     )
 )
+
+if __name__ == "__main__":
+    uvicorn.run(app, host=WEBHOOK_HOST, port=WEBHOOK_PORT)
