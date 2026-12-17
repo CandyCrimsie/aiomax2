@@ -28,6 +28,7 @@ MAX ──HTTPS──▶ bot.example.ru:443 ──▶ Caddy / nginx ──HTTP�
 | Публичный порт | `443` | не указывается: в адресе `https://` он подразумевается |
 | Внутренний адрес и порт | `127.0.0.1:8000` | переменные `WEBHOOK_HOST` и `WEBHOOK_PORT`, настройки прокси |
 | Секрет | случайная строка | переменная `MAX_WEBHOOK_SECRET` |
+| Сертификаты Минцифры | `C:\certs\max_ca.pem` | переменная `MAX_CA_FILE`, если они не установлены в систему |
 
 Библиотека сама не выбирает ни домен, ни порт. Домен вы передаёте в
 `bot.subscribe()`, а адрес и порт приложения — веб-серверу Uvicorn при запуске.
@@ -38,10 +39,20 @@ MAX ──HTTPS──▶ bot.example.ru:443 ──▶ Caddy / nginx ──HTTP�
 - HTTPS на порту **443**: другие порты MAX не поддерживает, поэтому адрес вида
   `https://bot.example.ru:8443` не подойдёт;
 - сертификат от доверенного центра или Минцифры, самоподписанный не подойдёт;
-- полная цепочка сертификатов, выданных на ваш домен.
+- полная цепочка сертификатов, выданных на ваш домен;
+- сертификаты Минцифры с Госуслуг для запросов от бота к MAX, если система им
+  ещё не доверяет.
 
-Бесплатный сертификат Let's Encrypt подходит. Caddy получает и продлевает его
-сам.
+Бесплатный сертификат Let's Encrypt для домена подходит. Caddy получает и
+продлевает его сам.
+
+!!! warning "Сертификат с Госуслуг — не сертификат домена"
+
+    Сертификаты Минцифры нужны боту, чтобы обращаться к MAX: вызывать
+    `subscribe()` и отправлять ответы. Они подключаются через `ca_file` или
+    установку в систему, как описано в разделе [Сертификаты](certificates.md).
+    HTTPS для вашего домена они не дают: для него нужен отдельный сертификат.
+    Подробнее — в разделе [Сертификат для Webhook](certificates.md#webhook).
 
 ## Приложение
 
@@ -69,7 +80,8 @@ SECRET = os.environ["MAX_WEBHOOK_SECRET"]
 HOST = os.environ.get("WEBHOOK_HOST", "127.0.0.1")
 PORT = int(os.environ.get("WEBHOOK_PORT", "8000"))
 
-bot = Bot(os.environ["MAX_BOT_TOKEN"])
+# Сертификаты Минцифры для запросов к MAX. Не нужны, если установлены в систему.
+bot = Bot(os.environ["MAX_BOT_TOKEN"], ca_file=os.environ.get("MAX_CA_FILE"))
 dp = Dispatcher()
 
 
@@ -120,6 +132,7 @@ if __name__ == "__main__":
     export MAX_BOT_TOKEN="ваш-токен"
     export MAX_WEBHOOK_BASE_URL="https://bot.example.ru"
     export MAX_WEBHOOK_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+    export MAX_CA_FILE="/etc/ssl/max_ca.pem"
 
     python main.py
     ```
@@ -130,6 +143,7 @@ if __name__ == "__main__":
     $env:MAX_BOT_TOKEN = "ваш-токен"
     $env:MAX_WEBHOOK_BASE_URL = "https://bot.example.ru"
     $env:MAX_WEBHOOK_SECRET = python -c "import secrets; print(secrets.token_urlsafe(32))"
+    $env:MAX_CA_FILE = "C:\certs\max_ca.pem"
 
     python main.py
     ```
@@ -238,9 +252,11 @@ HTTPS-адрес дадут туннели вроде cloudflared или ngrok. 
 
 | Что видно | Причина |
 | --- | --- |
+| При запуске `certificate verify failed: unable to get local issuer certificate` | Бот не доверяет сертификату MAX. Укажите `MAX_CA_FILE` или установите сертификаты Минцифры в систему, см. [Сертификаты](certificates.md) |
+| При запуске `ssl.SSLError: ... no certificate or crl found` | Файл в `MAX_CA_FILE` в двоичном формате DER, а нужен [PEM](certificates.md#pem) |
 | `ValidationError: webhook subscription URL must use https://` | В `MAX_WEBHOOK_BASE_URL` указан `http://` или адрес без схемы |
 | Браузер не открывает адрес или ругается на сертификат | Не настроены DNS, прокси или сертификат. MAX тоже не сможет подключиться |
-| В браузере `404 Not Found` | Путь в адресе подписки не совпадает с `WEBHOOK_PATH` или прокси передаёт не тот путь |
+| В браузере `404 Not Found` | Путь в адресе подписки не совпадает с путём в `webhook_router()` или прокси передаёт не тот путь. Например, роутер создан как `webhook_router("/")`, а подписка оформлена на `https://bot.example.ru/webhook` |
 | В браузере `502 Bad Gateway` | Приложение не запущено или слушает не тот адрес и порт, что указан в прокси |
 | В журнале `403 Forbidden` | Приложение запущено с другим секретом, чем при подписке |
 | Подписка есть, но запросов нет | Адрес с портом, отличным от 443, или самоподписанный сертификат |
